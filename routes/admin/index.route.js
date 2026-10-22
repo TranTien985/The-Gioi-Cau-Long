@@ -2,6 +2,9 @@
 const dashboardRouter = require("./dashboard.route");
 const productRouter = require("./product.routes");
 const productCategoryRouter = require("./products-category.route");
+const newsRouter = require("./news.route");
+const newsCategoryRouter = require("./news-category.route");
+
 const systemConfig = require("../../config/system");
 const authMiddlewares = require("../../middlewares/admin/auth.middlewares");
 
@@ -35,11 +38,7 @@ module.exports = (app) => {
     res.redirect(`${PATH_ADMIN}/dashboard`);
   });
 
-  app.use(
-    PATH_ADMIN + "/dashboard",
-    adminAccess,
-    dashboardRouter,
-  );
+  app.use(PATH_ADMIN + "/dashboard", adminAccess, dashboardRouter);
 
   app.use(PATH_ADMIN + "/products", adminAccess, productRouter);
 
@@ -48,4 +47,8 @@ module.exports = (app) => {
     adminAccess,
     productCategoryRouter,
   );
+
+  app.use(PATH_ADMIN + "/news", adminAccess, newsRouter);
+
+  app.use(PATH_ADMIN + "/news-category", adminAccess, newsCategoryRouter);
 };

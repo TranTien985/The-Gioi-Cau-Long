@@ -1,0 +1,139 @@
+extends ../../layouts/default.pug
+include ../../mixins/show-alert.pug
+include ../../mixins/select-tree.pug
+
+block main 
+  +alert-error(5000)
+  if(role.permissions.includes("news_create"))
+    h1(class="mb-4") Thêm mới tin tức 
+
+    form(
+      action=`${prefixAdmin}/news/create`
+      id="form-create-news"
+      method="POST"
+      enctype="multipart/form-data" 
+    )
+      //- phương thức enctype dùng để sử dụng thư viện "multer"
+      div(class="form-group")
+        label(for="title") Tiêu đề
+        input(
+          type="text"
+          class="form-control"
+          id="title"
+          name="title"
+        )
+      div(class="form-group")
+        label(for="news_category_id") Danh mục 
+        select(
+          name="news_category_id"
+          id="news_category_id"
+          class="form-control"
+        )
+          option(value="") -- chọn danh mục 
+            if(category)
+              +select-tree(category)
+      div(class="form-group form-check form-check-inline")
+        input(
+          type="radio"
+          class="form-check-input"
+          id="featured1"
+          name="featured"
+          value="1"
+        ) 
+        label(for="statusActive" class="form-check-label") Nổi bật
+      div(class="form-group form-check form-check-inline")
+        input(
+          type="radio"
+          class="form-check-input"
+          id="featured0"
+          name="featured"
+          value="0"
+          checked
+        ) 
+        label(for="statusInActive" class="form-check-label") Không
+      div(class="form-group form-check form-check-inline")
+        input(
+          type="radio"
+          class="form-check-input"
+          id="prioritize1"
+          name="prioritize"
+          value="1"
+        ) 
+        label(for="statusActive" class="form-check-label") Tin chính
+      div(class="form-group form-check form-check-inline")
+        input(
+          type="radio"
+          class="form-check-input"
+          id="prioritize0"
+          name="prioritize"
+          value="0"
+          checked
+        ) 
+        label(for="statusInActive" class="form-check-label") Không
+      div(class="form-group")
+        label(for="desc") Mô tả
+        textarea(
+          class="form-control textarea-mce"
+          id="desc"
+          name="description"
+          rows="5"
+        )
+      div(
+        class="form-group"
+        upload-image 
+      )
+        label(for="thumbnail") Ảnh
+        input(
+          type="file"
+          class="form-control-file"
+          id="thumbnail"
+          name="thumbnail"
+          accept="image/*"
+          upload-image-input
+        )
+        div(class="upload-image")
+          img(
+            src=""
+            upload-image-preview
+          )
+          i(
+            class="fa-solid fa-x hide"
+            icon-delete-image
+          )
+      div(class="form-group")
+        label(for="position") Vị trí
+        input(
+          type="number"
+          class="form-control"
+          id="position"
+          name="position"
+          placeholder="tự động tăng"
+          min="1"
+        )
+      div(class="form-group form-check form-check-inline")
+        input(
+          type="radio"
+          class="form-check-input"
+          id="statusActive"
+          name="availabilityStatus"
+          value="In Stock"
+          checked
+        ) 
+        label(for="statusActive" class="form-check-label") Hoạt động 
+      div(class="form-group form-check form-check-inline")
+        input(
+          type="radio"
+          class="form-check-input"
+          id="statusInActive"
+          name="availabilityStatus"
+          value="Low Stock"
+        ) 
+        label(for="statusInActive" class="form-check-label") Dừng hoạt động 
+      
+      div(class="form-group")
+        button(
+          type="submit"
+          class="btn btn-primary"
+        ) Tạo mới 
+
+    script(src="/admin/js/product.js") 
