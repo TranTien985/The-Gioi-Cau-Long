@@ -1,27 +1,43 @@
-# The Gioi Cau Long
+# Thế Giới Cầu Lông
 
-Project skeleton cho ứng dụng thương mại điện tử với 2 phần chính:
+Ứng dụng Express, Pug và MongoDB gồm trang khách hàng và trang quản trị sản phẩm/danh mục.
 
-- Client: trang chủ hiển thị sản phẩm nổi bật
-- Admin: trang quản lý sản phẩm
-
-## Chạy dự án
+## Cài đặt và chạy
 
 ```bash
 npm install
 npm start
 ```
 
-## Routes mẫu
+Chế độ phát triển tự khởi động lại khi sửa file:
 
-- Trang chủ: http://localhost:3000/
-- Admin: http://localhost:3000/admin
-- Danh sách sản phẩm admin: http://localhost:3000/admin/products
+```bash
+npm run dev
+```
 
-## Cấu trúc thư mục chính
+Mặc định ứng dụng chạy tại `http://localhost:3000`.
 
-- `app.js` - khởi tạo server
-- `routes/` - định nghĩa route
-- `controllers/` - xử lý logic render
-- `views/` - giao diện Pug
-- `public/` - CSS, JS static
+## Biến môi trường
+
+Tạo file `.env` với các biến cần thiết:
+
+```env
+PORT=3000
+MONGODB_URI=mongodb+srv://...
+MONGODB_DNS_SERVERS=1.1.1.1,8.8.8.8
+SESSION_SECRET=thay-bang-chuoi-bi-mat
+CLOUD_NAME=...
+CLOUD_KEY=...
+CLOUD_SECRET=...
+```
+
+Server vẫn khởi động khi MongoDB tạm thời không truy cập được, nhưng các trang cần dữ liệu sẽ trả lỗi cho tới khi kết nối được khôi phục.
+
+## Route chính
+
+- Trang chủ: `http://localhost:3000/`
+- Sản phẩm: `http://localhost:3000/products`
+- Quản trị: `http://localhost:3000/admin`
+- Danh mục: `http://localhost:3000/admin/products-category`
+
+Trang admin mặc định dùng quyền local vì module đăng nhập chưa được xây dựng. Chỉ đặt `ADMIN_AUTH_ENABLED=true` sau khi đã bổ sung route đăng nhập và dữ liệu role/account.

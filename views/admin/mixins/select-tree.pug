@@ -1,0 +1,15 @@
+mixin select-tree(records, level = 1, parent_id = "")
+  each item in records 
+    - const prefix = Array(level + 1).join("-- ")
+    //- tạo ra một mảng với các phần tử + 1
+    //- ví dụ như có level = 1 thì array[2] thì có 2 phần tử 
+    //- sẽ có 1 khoảng trống và nó sẽ join dấu "-- " vào
+    //- còn nếu có 3 phần tử thì sẽ có 2 khoảng trống và lúc đấy sẽ là "-- -- "
+
+    option(
+      value=item.id
+      selected=(item.id === parent_id ? true : false)
+    ) #{prefix}#{item.title}
+      //- nếu có children thì ta sẽ đệ quy hàm này cho đến khi length = 0
+      if item.children && item.children.length > 0
+        +select-tree(item.children, level + 1, parent_id)

@@ -1,0 +1,25 @@
+mixin form-change-multi(path)
+  //-khác với thay đổi một sản phẩm, ta sẽ lưu các id thành dạng string 
+  //- và lưu trữ nó trong ô input chứ ko lưu thẳng lên url 
+  //- nên ta để đường dẫn url ở phần action luôn
+  form(
+    action=path 
+    method="POST"
+    form-change-multi 
+  )
+    .d-flex.align-items-start 
+      .form-group 
+        select(name="type" class="form-control")
+          option(disabled selected) -- Chọn hành động --
+          option(value="In Stock") Hoạt động
+          option(value="Low Stock") Dừng hoạt động
+          option(value="delete-all") Xóa tất cả
+          option(value="change-position") Thay đổi vị trí
+      .form-group 
+        input(
+          type="text"
+          name="ids"
+          value=""
+          class="form-control d-none"
+        )
+      button(type="submit" class="btn btn-primary") Áp dụng

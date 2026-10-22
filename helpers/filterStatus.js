@@ -26,7 +26,7 @@ module.exports = (query) =>{
     const index = filterStatus.findIndex(item => item.status == query.availabilityStatus)
 
     // sau đó ta truy cập vào vị trí index của mảng và ".class" để có thể thêm vào
-    filterStatus[index].class = "active"
+    if (index !== -1) filterStatus[index].class = "active"
   }
   else{
     const index = filterStatus.findIndex(item => item.status == "")

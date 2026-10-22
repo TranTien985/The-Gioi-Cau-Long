@@ -1,5 +1,7 @@
 const PATH_ADMIN = "/admin";
 
 module.exports = {
-  prefixAmin: PATH_ADMIN
-}
+  prefixAdmin: PATH_ADMIN,
+  // Giữ alias cũ để các file chưa migrate không bị hỏng.
+  prefixAmin: PATH_ADMIN,
+};
