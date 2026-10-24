@@ -4,20 +4,11 @@ const productRouter = require("./product.routes");
 const productCategoryRouter = require("./products-category.route");
 const newsRouter = require("./news.route");
 const newsCategoryRouter = require("./news-category.route");
+const authRouter = require("./auth.route");
+const userRouter = require("./user.route");
 
 const systemConfig = require("../../config/system");
 const authMiddlewares = require("../../middlewares/admin/auth.middlewares");
-
-const permissions = [
-  "products_view",
-  "products_create",
-  "products_edit",
-  "products_delete",
-  "products-category_view",
-  "products-category_create",
-  "products-category_edit",
-  "products-category_delete",
-];
 
 // Dự án chưa có module đăng nhập. Mặc định cho phép chạy trang
 // quản trị ở chế độ local; có thể bật auth khi module login đã sẵn sàng.
@@ -51,4 +42,8 @@ module.exports = (app) => {
   app.use(PATH_ADMIN + "/news", adminAccess, newsRouter);
 
   app.use(PATH_ADMIN + "/news-category", adminAccess, newsCategoryRouter);
+
+  app.use(PATH_ADMIN + "/auth", authRouter);
+
+  app.use(PATH_ADMIN + "/user", authMiddlewares.requireAuth, userRouter);
 };
