@@ -1,49 +1,77 @@
 // muốn import file routes vào file index thì phải export nó ra trước
-const dashboardRouter = require("./dashboard.route");
-const productRouter = require("./product.routes");
-const productCategoryRouter = require("./products-category.route");
-const newsRouter = require("./news.route");
-const newsCategoryRouter = require("./news-category.route");
-const authRouter = require("./auth.route");
-const userRouter = require("./user.route");
+const systemConfig = require("../../config/system")
 
-const systemConfig = require("../../config/system");
-const authMiddlewares = require("../../middlewares/admin/auth.middlewares");
+const authMiddlewares = require("../../middlewares/admin/auth.middlewares")
 
-// Dự án chưa có module đăng nhập. Mặc định cho phép chạy trang
-// quản trị ở chế độ local; có thể bật auth khi module login đã sẵn sàng.
-const localAdmin = (req, res, next) => {
-  res.locals.user = { id: null, fullName: "Local Admin" };
-  res.locals.role = { title: "Administrator", permissions };
-  next();
-};
+const dashboardRouter = require("./dashboard.route")
+const productRouter = require("./product.routes")
+const productCategoryRouter = require("./products-category.route")
+const roleRouter = require("./role.route")
+const accountRouter = require("./account.route")
+const authRouter = require("./auth.route")
+const myAccountRouter = require("./my-account.route")
+const settingRouter = require("./setting.route")
+const newsRouter = require("./news.route")
+const newsCategoryRouter = require("./news-category.route")
 
-module.exports = (app) => {
+module.exports = (app) =>{
   const PATH_ADMIN = systemConfig.prefixAdmin;
-  const adminAccess =
-    process.env.ADMIN_AUTH_ENABLED === "true"
-      ? authMiddlewares.requireAuth
-      : localAdmin;
-
-  app.get(PATH_ADMIN, (req, res) => {
-    res.redirect(`${PATH_ADMIN}/dashboard`);
-  });
-
-  app.use(PATH_ADMIN + "/dashboard", adminAccess, dashboardRouter);
-
-  app.use(PATH_ADMIN + "/products", adminAccess, productRouter);
 
   app.use(
-    PATH_ADMIN + "/products-category",
-    adminAccess,
-    productCategoryRouter,
+    PATH_ADMIN + '/dashboard',
+    authMiddlewares.requireAuth,
+    dashboardRouter
+  );
+  
+  app.use(
+    PATH_ADMIN + '/products',
+    authMiddlewares.requireAuth,
+    productRouter
   );
 
-  app.use(PATH_ADMIN + "/news", adminAccess, newsRouter);
+  app.use(
+    PATH_ADMIN + '/products-category',
+    authMiddlewares.requireAuth,
+    productCategoryRouter
+  );
 
-  app.use(PATH_ADMIN + "/news-category", adminAccess, newsCategoryRouter);
+  app.use(
+    PATH_ADMIN + '/roles',
+    authMiddlewares.requireAuth,
+    roleRouter
+  );
 
-  app.use(PATH_ADMIN + "/auth", authRouter);
+  app.use(
+    PATH_ADMIN + '/accounts',
+    authMiddlewares.requireAuth,
+    accountRouter
+  );
 
-  app.use(PATH_ADMIN + "/user", authMiddlewares.requireAuth, userRouter);
-};
+  app.use(
+    PATH_ADMIN + '/my-account',
+    authMiddlewares.requireAuth,
+    myAccountRouter
+  );
+
+  app.use(PATH_ADMIN + '/auth', authRouter);
+
+  app.use(
+    PATH_ADMIN + '/settings',
+    authMiddlewares.requireAuth,
+    settingRouter
+  );
+
+  app.use(
+    PATH_ADMIN + '/news',
+    authMiddlewares.requireAuth,
+    newsRouter
+  );
+
+  app.use(
+    PATH_ADMIN + '/news-category',
+    authMiddlewares.requireAuth,
+    newsCategoryRouter
+  );
+
+
+}

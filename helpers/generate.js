@@ -1,6 +1,22 @@
-const crypto = require("crypto");
-
+// hàm này để random ra token 
 module.exports.generateRandomString = (length) => {
-  const size = Math.ceil(length / 2);
-  return crypto.randomBytes(size).toString("hex").slice(0, length);
+  const characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let result = "";
+
+  for (let i = 0; i < length; i++) {
+    result += characters.charAt(Math.floor(Math.random() * characters.length));
+  }
+
+  return result;
+};
+
+module.exports.generateRandomNumber = (length) => {
+  const characters = "0123456789";
+  let result = "";
+
+  for (let i = 0; i < length; i++) {
+    result += characters.charAt(Math.floor(Math.random() * characters.length));
+  }
+
+  return result;
 };

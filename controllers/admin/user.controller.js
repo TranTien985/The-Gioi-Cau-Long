@@ -10,8 +10,9 @@ module.exports.index = async (req, res) => {
     deleted: false,
   };
 
-  if (req.query.status) {
-    find.status = req.query.status;
+  const status = req.query.status || req.query.availabilityStatus;
+  if (status) {
+    find.status = status;
   }
 
   // Tìm kiếm (Search)
@@ -76,46 +77,47 @@ module.exports.deleteItem = async (req, res) => {
 };
 
 
-// [PATCH] /adim/reviews/change-multi
+// [PATCH] /admin/user/change-multi
 module.exports.changeMulti = async (req, res) => {
   const type = req.body.type;
-  const ids = req.body.ids.split(",");
-  // dùng split(", ") để convert nó thành một mảng
+  const ids = req.body.ids
+    ? req.body.ids.split(",").map((id) => id.trim()).filter(Boolean)
+    : [];
 
-  // sử dụng updateMany của mongoose
   switch (type) {
     case "active":
-      await User.updateMany({ _id: { $in: ids } },{
-        status: "active",
-        }
+    case "In Stock":
+      await User.updateMany(
+        { _id: { $in: ids } },
+        { status: "active" }
       );
       req.flash(
         "success",
-        `Cập nhật trạng thái thành công ${ids.length} đánh giá!`
+        `Cập nhật trạng thái thành công ${ids.length} tài khoản!`
       );
       break;
+
     case "inactive":
-      await User.updateMany({ _id: { $in: ids } },{
-        status: "inactive", 
-        }
+    case "Low Stock":
+      await User.updateMany(
+        { _id: { $in: ids } },
+        { status: "inactive" }
       );
       req.flash(
         "success",
-        `Cập nhật trạng thái thành công ${ids.length} đánh giá!`
+        `Cập nhật trạng thái thành công ${ids.length} tài khoản!`
       );
       break;
+
     case "delete-all":
       await User.updateMany(
-        { _id: ids },
+        { _id: { $in: ids } },
         {
           deleted: true,
-          deletedBy: {
-            account_id: res.locals.user.id,
-            deletedAt: new Date(), 
-          }
+          deletedAt: new Date(),
         }
       );
-      req.flash("success", `Đã xóa thành công ${ids.length} đánh giá!`);
+      req.flash("success", `Đã xóa thành công ${ids.length} tài khoản!`);
       break;
 
     default:

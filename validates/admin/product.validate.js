@@ -1,8 +1,10 @@
 module.exports.createPost = (req, res, next) => {
-  if (!req.body.title || !req.body.title.trim()) {
-    req.flash("error", "Vui lòng nhập tiêu đề sản phẩm");
-    return res.redirect(req.get("Referer") || "/admin/products");
+  // nếu không nhập tiêu đề thì sẽ hiện thông báo lỗi
+  if(!req.body.title){
+    req.flash("error", "vui lòng nhập tiêu đề")
+    res.redirect(req.get("Referer") || "/");
+    return;
   }
 
-  next();
-};
+  next(); // nếu thỏa mãn thì sẽ sang bước kế tiếp
+}

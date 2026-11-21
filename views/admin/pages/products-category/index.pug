@@ -16,7 +16,7 @@ block main
         .card-body
           .row 
             .col-8 
-              +form-change-multi(`${prefixAdmin}/products-category/change-multi?_method=PATCH`)
+              +form-change-multi(`${prefixAdmin}/products/change-multi?_method=PATCH`)
             .col-4.text-right
                 if(role.permissions.includes("products-category_create"))
                   a(

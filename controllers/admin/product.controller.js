@@ -66,10 +66,9 @@ module.exports.index = async (req, res) => {
 
   for(const product of products){
     // lấy ra thông tin người tạo 
-    const creatorId = product.createdBy && product.createdBy.account_id;
-    const user = creatorId
-      ? await Account.findById(creatorId).catch(() => null)
-      : null;
+    const user = await Account.findOne({
+      _id : product.createdBy.account_id
+    });
 
     if(user){
       product.accountFullName = user.fullName
@@ -79,11 +78,11 @@ module.exports.index = async (req, res) => {
     const updatedBy = product.updatedBy.slice(-1)[0]; // lấy ra bản ghi ở vị trí cuối cùng
 
     if(updatedBy){
-      const userUpdated = updatedBy.account_id
-        ? await Account.findById(updatedBy.account_id).catch(() => null)
-        : null;
+      const userUpdated = await Account.findOne({
+        _id : updatedBy.account_id
+      });
 
-      if (userUpdated) updatedBy.accountFullName = userUpdated.fullName;
+      updatedBy.accountFullName = userUpdated.fullName
     }
   }
   res.render("admin/pages/products/index", {
@@ -125,7 +124,7 @@ module.exports.changeStatus = async (req, res) => {
 // [PATCH] /adim/product/change-multi
 module.exports.changeMulti = async (req, res) => {
   const type = req.body.type;
-  const ids = (req.body.ids || "").split(", ").filter(Boolean);
+  const ids = req.body.ids.split(", ");
   // dùng split(", ") để convert nó thành một mảng
 
   const updatedBy = {
@@ -159,7 +158,7 @@ module.exports.changeMulti = async (req, res) => {
       break;
     case "delete-all":
       await Product.updateMany(
-        { _id: { $in: ids } },
+        { _id: ids },
         {
           deleted: true,
           deletedBy: {
@@ -249,15 +248,14 @@ module.exports.createPost = async (req, res) => {
       req.body.position = parseInt(req.body.position);
     }
 
-    if (res.locals.user.id) {
-      req.body.createdBy = { account_id: res.locals.user.id };
-    }
+    req.body.createdBy = {
+      account_id: res.locals.user.id
+    };
 
     const product = new Product(req.body); // tạo mới một sản phẩm
     await product.save(); // lưu dữ liệu sản phẩm mới vào model db
   } catch (error) {
-    req.flash("error", "Tạo sản phẩm không thành công");
-    return res.redirect(req.get("Referer") || "/");
+    res.redirect(req.get("Referer") || "/");
   }
 
   res.redirect(`${systemConfig.prefixAdmin}/products`);
@@ -306,6 +304,8 @@ module.exports.editPatch = async (req, res) => {
       account_id: res.locals.user.id,
       updatedAt: new Date()
     }
+    req.body.updateBy = updatedBy;
+
     await Product.updateOne({ _id: id }, {
       ...req.body, // lấy những phần tử cũ trong req.body
       $push: {updatedBy: updatedBy} // cú pháp của mongoose

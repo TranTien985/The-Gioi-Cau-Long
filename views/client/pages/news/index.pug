@@ -1,0 +1,19 @@
+extends ../../layouts/default.pug  
+include ../../mixins/box-head.pug
+include ../../mixins/news-item.pug
+include ../../mixins/news-layout.pug
+include ../../mixins/moment.pug
+include ../../mixins/pagination.pug
+
+block main 
+  .container.my-3 
+    .row 
+      .col-12 
+        +box-head(pageTitle)
+
+    +news-grid(news)
+
+  +pagination(newsPagination)    
+
+
+  

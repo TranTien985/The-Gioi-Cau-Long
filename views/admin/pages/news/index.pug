@@ -15,22 +15,22 @@ block main
   h1 Danh Sách Tin Tức
 
   .card.mb-3 
-    .card-header Bộ lọc 
+    .card-header Bộ lọc và Tìm kiếm
     .card-body
       .row 
-        .col-3
+        .col-6
           //- sử dụng mixins
-          +sort()
-
-        .col-9
           +fiter-status(filterStatus)
+
+        .col-6 
+          +search-text(keyword)
   
   .card.mb-3 
-    .card-header Tìm kiếm 
+    .card-header Sắp xếp 
     .card-body 
-      .row
-        .col-6
-          +search-text(keyword, listCategories, categoryId)
+      .row 
+        .col-3 
+          +sort()
 
   .card.mb-3 
     .card-header Danh Sách
@@ -46,7 +46,7 @@ block main
               ) + Thêm mới
         
         table(
-          class="table table-hover align-middle"
+          class="table table-hover table-sm"
           checkbox-multi
         )
           thead 

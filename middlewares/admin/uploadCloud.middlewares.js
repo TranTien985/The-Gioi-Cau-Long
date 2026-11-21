@@ -31,13 +31,12 @@ module.exports.upload = async (req, res, next) => {
         });
       };
 
-      try {
-        const result = await streamUpload(req);
-        req.body[req.file.fieldname] = result.secure_url || result.url;
+      async function upload(req) {
+        let result = await streamUpload(req);
+        req.body[req.file.fieldname] = result.url; // lấy tên bằng ảnh mà người dùng gửi lên
         next();
-      } catch (error) {
-        next(error);
       }
+      upload(req);
 
     }else{
       next();

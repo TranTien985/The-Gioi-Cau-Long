@@ -14,19 +14,17 @@ module.exports.index = async (req, res) => {
 
   const newRecord = createTreeHelper.tree(record)
 
-  const attachUpdater = async (items) => {
-    for (const item of items) {
-      const updatedBy = (item.updatedBy || []).slice(-1)[0];
-      if (updatedBy && updatedBy.account_id) {
-        const userUpdated = await Account.findById(updatedBy.account_id).catch(
-          () => null,
-        );
-        if (userUpdated) updatedBy.accountFullName = userUpdated.fullName;
-      }
-      if (item.children) await attachUpdater(item.children);
+  for (const record of newRecord) {
+    const updatedBy = record.updatedBy.slice(-1)[0]; // lấy ra bản ghi ở vị trí cuối cùng
+
+    if(updatedBy){
+      const userUpdated = await Account.findOne({
+        _id : updatedBy.account_id
+      });
+
+      updatedBy.accountFullName = userUpdated.fullName
     }
-  };
-  await attachUpdater(newRecord);
+  }
 
   res.render("admin/pages/products-category/index", {
     pageTitle: "Trang Danh Sách Sản Phẩm",
@@ -64,7 +62,7 @@ module.exports.changeStatus = async (req, res) => {
 // [PATCH] /adim/product-category/change-multi
 module.exports.changeMulti = async (req, res) => {
   const type = req.body.type;
-  const ids = (req.body.ids || "").split(", ").filter(Boolean);
+  const ids = req.body.ids.split(", ");
   // dùng split(", ") để convert nó thành một mảng
 
   const updatedBy = {
@@ -98,7 +96,7 @@ module.exports.changeMulti = async (req, res) => {
       break;
     case "delete-all":
       await ProductCategory.updateMany(
-        { _id: { $in: ids } },
+        { _id: ids },
         {
           deleted: true,
           deletedBy: {
@@ -116,7 +114,7 @@ module.exports.changeMulti = async (req, res) => {
         let [id, position] = item.split("-"); // sau đó ta sẽ từ mảng tách chuỗi ra
         position = parseInt(position); // vì position là number nên ta phải convert lại kiểu cho dữ liệu
 
-        await ProductCategory.updateOne(
+        await Product.updateOne(
           { _id: id },
           {
             position: position,
@@ -230,13 +228,15 @@ module.exports.editPatch = async (req, res) => {
   
   if(permissions.includes("products-category_edit")){
     const id = req.params.id
-    req.body.position = parseInt(req.body.position)
+    req.params.position = parseInt(req.params.position)
 
     try {
       const updatedBy = {
         account_id: res.locals.user.id,
         updatedAt: new Date()
       }
+      req.body.updateBy = updatedBy
+
       await ProductCategory.updateOne({_id: id}, {
         ...req.body, // lấy những phần tử cũ trong req.body
         $push: {updatedBy: updatedBy} // cú pháp của mongoose

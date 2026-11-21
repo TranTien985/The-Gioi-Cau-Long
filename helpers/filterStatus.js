@@ -1,3 +1,4 @@
+// phút 30 bài 21
 module.exports = (query) =>{
   // mảng này dùng để chứa các trạng thái cho từng nút bấm để
   // vẽ giao diện trong trang products
@@ -26,7 +27,7 @@ module.exports = (query) =>{
     const index = filterStatus.findIndex(item => item.status == query.availabilityStatus)
 
     // sau đó ta truy cập vào vị trí index của mảng và ".class" để có thể thêm vào
-    if (index !== -1) filterStatus[index].class = "active"
+    filterStatus[index].class = "active"
   }
   else{
     const index = filterStatus.findIndex(item => item.status == "")

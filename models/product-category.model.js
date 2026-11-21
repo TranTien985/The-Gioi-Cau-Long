@@ -7,7 +7,7 @@ const productCategorySchema = new mongoose.Schema({
   title: String, 
   parent_id: {
     type: String,
-    default: ""
+    default: false
   }, 
   description: String, 
   availabilityStatus: String, 
@@ -25,10 +25,6 @@ const productCategorySchema = new mongoose.Schema({
     default: false
   },
   deletedAt : Date,
-  deletedBy: {
-    account_id: String,
-    deletedAt: Date
-  },
   updatedBy: [
     {
       account_id: String,

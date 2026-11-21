@@ -1,7 +1,7 @@
 module.exports = (objectPagination, query, countProducts) => {
   // 1h bài 21 
   if (query.page) {
-    objectPagination.currentPage = Math.max(parseInt(query.page) || 1, 1);
+    objectPagination.currentPage = parseInt(query.page);
   } else {
     objectPagination.currentPage = 1;
   }
@@ -17,7 +17,7 @@ module.exports = (objectPagination, query, countProducts) => {
   objectPagination.totalPages = totalPages;
 
   // Nếu trang hiện tại lớn hơn tổng số trang, reset về trang 1
-  if (totalPages > 0 && objectPagination.currentPage > totalPages) {
+  if (objectPagination.currentPage > totalPages) {
     objectPagination.currentPage = 1;
     objectPagination.skip = 0;
   }
