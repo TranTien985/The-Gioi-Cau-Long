@@ -5,9 +5,20 @@ const userSchema = new mongoose.Schema({
   fullName: String, //*
   email: String,
   password: String,
+  googleId: {
+    type: String,
+    sparse: true,
+    index: true,
+  },
+  avatar: String,
+  authProvider: {
+    type: String,
+    enum: ["local", "google"],
+    default: "local",
+  },
   tokenUser: {
     type: String,
-    default: generate.generateRandomString(20)
+    default: () => generate.generateRandomString(20)
   }, // khi lưu dữ liệu tk người dùng thì be sẽ lưu cái token này chứ ko lưu email hay pass
   phone: String,
   status: {

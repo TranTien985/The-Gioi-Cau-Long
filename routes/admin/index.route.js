@@ -1,5 +1,6 @@
 // muốn import file routes vào file index thì phải export nó ra trước
 const systemConfig = require("../../config/system")
+const cache = require("../../helpers/cache")
 
 const authMiddlewares = require("../../middlewares/admin/auth.middlewares")
 
@@ -19,6 +20,14 @@ const userRouter = require("./user.route")
 
 module.exports = (app) =>{
   const PATH_ADMIN = systemConfig.prefixAdmin;
+
+  // Tự động làm mới cache danh mục/cài đặt ngay khi Admin cập nhật dữ liệu
+  app.use(PATH_ADMIN, (req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.on("finish", () => cache.invalidate("layout:"));
+    }
+    next();
+  });
 
   app.use(
     PATH_ADMIN + '/dashboard',

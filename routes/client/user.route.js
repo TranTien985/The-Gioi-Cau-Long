@@ -12,6 +12,10 @@ router.get('/login', controller.login);
 
 router.post('/login', validate.loginPost, controller.loginPost);
 
+router.get('/auth/google', controller.googleAuth);
+
+router.get('/auth/google/callback', controller.googleAuthCallback);
+
 router.get('/logout', controller.logout);
 
 router.get('/password/forgot', controller.forgotPassword);

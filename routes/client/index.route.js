@@ -15,13 +15,26 @@ const storeRouter = require("./store.route");
 const trackingProductRouter = require("./tracking-product.route");
 const policyRouter = require("./policy.route");
 
+const runMiddleware = (fn, req, res) =>
+  new Promise((resolve, reject) => {
+    fn(req, res, (err) => (err ? reject(err) : resolve()));
+  });
+
 module.exports = (app) => {
-  // khi bất kì vào trang nào thì nó đều đi qua cái thằng này
-  app.use(categoryMiddlewares.category)
-  app.use(categoryMiddlewares.productCategoryFilter)
-  app.use(cartMiddlewares.cartId)
-  app.use(userMiddlewares.infoUser)
-  app.use(settingMiddlewares.settingGeneral)
+  // Chạy song song toàn bộ middleware dùng chung để giảm độ trễ nối tiếp (waterfall)
+  app.use(async (req, res, next) => {
+    try {
+      await Promise.all([
+        runMiddleware(categoryMiddlewares.category, req, res),
+        runMiddleware(settingMiddlewares.settingGeneral, req, res),
+        runMiddleware(cartMiddlewares.cartId, req, res),
+        runMiddleware(userMiddlewares.infoUser, req, res),
+      ]);
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // trong file home cả product đã có get rồi nên ở đây chỉ cần use là dc
   app.use("/",  homeRouter);

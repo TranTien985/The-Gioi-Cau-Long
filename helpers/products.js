@@ -29,30 +29,19 @@ module.exports.filterProduct = async (query, find) => {
   // --- A. LỌC THEO DANH MỤC (CATEGORY) ---
   if (query.category) {
     const slugs = Array.isArray(query.category) ? query.category : [query.category];
+    const categoryMiddleware = require("../middlewares/clients/category.middlewares");
+    const { productCategories } = await categoryMiddleware.loadLayoutCategories();
 
-    // B1: Tìm các danh mục tương ứng với slug được chọn
-    const listCategory = await ProductCategory.find({
-      slug: { $in: slugs },
-      deleted: false
-    });
+    const matchedCategories = productCategories.filter((cat) => slugs.includes(cat.slug));
+    const idSet = new Set();
 
-    let listCategoryId = [];
-
-    // B2: Duyệt qua từng danh mục đã chọn để lấy cả danh mục CON của nó
-    for (const category of listCategory) {
-        // Thêm chính ID của danh mục đó
-        listCategoryId.push(category.id);
-
-        // Lấy tất cả danh mục con (đệ quy)
-        const listSubCategory = await productCategoryHelper.getSubCategory(category.id);
-        const listSubCategoryId = listSubCategory.map(item => item.id);
-
-        // Gộp ID con vào danh sách chung
-        listCategoryId = [...listCategoryId, ...listSubCategoryId];
+    for (const category of matchedCategories) {
+      idSet.add(category.id);
+      const subIds = categoryMiddleware.getDescendantCategoryIds(productCategories, category.id);
+      for (const subId of subIds) idSet.add(subId);
     }
 
-    // B3: Thêm điều kiện tìm kiếm
-    find.product_category_id = { $in: listCategoryId };
+    find.product_category_id = { $in: [...idSet] };
   }
 
   // --- B. LỌC THEO GIÁ (PRICE - Logic MongoDB Aggregation) ---

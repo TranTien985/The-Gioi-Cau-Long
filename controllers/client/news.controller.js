@@ -6,9 +6,7 @@ const paginationHelper = require("../../helpers/pagination"); // phân trang
 
 // [GET] /news
 module.exports.index = async (req, res) => {
-    res.render("client/pages/news/index", {
-        pageTitle: 'Trang tin tức',
-    });
+  return res.redirect("/news/main");
 }
 
 // [GET] /news/detail/:slugNews
@@ -119,58 +117,27 @@ module.exports.category = async (req, res) => {
 
 // [GET] /news/main
 module.exports.main = async (req, res) => {
-    // Lấy ra sản phẩm nổi bật
-    const newsFeatured = await News.find({
-      featured: "1",
-      deleted: false,
-      availabilityStatus: "In Stock"
-    }).limit(5);
-    // end lấy ra sản phẩm nổi bật 
-  
-    // Lấy ra sản phẩm mới nhất 
-    const newsNew = await News.find({
-      deleted: false,
-      availabilityStatus: "In Stock"
-    }).sort({ position : "desc"}).limit(5);
-    // end Lấy ra sản phẩm mới nhất   
+    const [newsFeatured, newsNew, evaluateCategory, promotionCategory] = await Promise.all([
+      News.find({ featured: "1", deleted: false, availabilityStatus: "In Stock" }).limit(5).lean(),
+      News.find({ deleted: false, availabilityStatus: "In Stock" }).sort({ position: "desc" }).limit(5).lean(),
+      NewsCategory.findOne({ slug: "danh-gia-san-pham", deleted: false }).lean(),
+      NewsCategory.findOne({ slug: "khuyen-mai", deleted: false }).lean(),
+    ]);
 
-    // lấy sản phẩm danh mục đánh giá sản phẩm
-    const evaluateCategory = await NewsCategory.findOne({
-      slug: "danh-gia-san-pham",
-      deleted: false
-    });
-    let newsEvaluate = []
-
-    if (evaluateCategory) {
-      newsEvaluate = await News.find({
-        news_category_id: evaluateCategory._id, 
-        deleted: false,
-        availabilityStatus: "In Stock"
-      }).limit(5); 
-    }
-    // end lấy sản phẩm danh mục đánh giá sản phẩm
-
-    // lấy sản phẩm danh mục khuyến mãi
-    const promotionCategory = await NewsCategory.findOne({
-      slug: "khuyen-mai",
-      deleted: false
-    });
-    let newsPromotion = []
-
-    if (promotionCategory) {
-      newsPromotion = await News.find({
-        news_category_id: promotionCategory._id, 
-        deleted: false,
-        availabilityStatus: "In Stock"
-      }).limit(5); 
-    }
-    // end lấy sản phẩm danh mục khuyến mãi
+    const [newsEvaluate, newsPromotion] = await Promise.all([
+      evaluateCategory
+        ? News.find({ news_category_id: String(evaluateCategory._id), deleted: false, availabilityStatus: "In Stock" }).limit(5).lean()
+        : Promise.resolve([]),
+      promotionCategory
+        ? News.find({ news_category_id: String(promotionCategory._id), deleted: false, availabilityStatus: "In Stock" }).limit(5).lean()
+        : Promise.resolve([]),
+    ]);
 
     res.render("client/pages/news/main", {
         pageTitle: 'Trang danh sách tin tức',
         newsFeatured: newsFeatured,
         newsNew: newsNew,
-        newsEvaluate:newsEvaluate,
+        newsEvaluate: newsEvaluate,
         newsPromotion: newsPromotion,
     });
 }

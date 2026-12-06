@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const User = require("../../models/user.model")
 const ForgotPassword = require("../../models/forgot-password.model")
 const Cart = require("../../models/cart.model")
@@ -5,6 +6,24 @@ const md5 = require("md5")
 
 const generateHelper = require("../../helpers/generate")
 const sendMailHelper = require("../../helpers/sendMail")
+const googleAuthConfig = require("../../config/googleAuth")
+
+function resolveGoogleCallbackUrl(req) {
+  if (googleAuthConfig.callbackUrl) return googleAuthConfig.callbackUrl;
+  return `${req.protocol}://${req.get("host")}/user/auth/google/callback`;
+}
+
+async function syncCartForUser(req, res, user) {
+  const cart = await Cart.findOne({ user_id: user.id });
+  if (cart) {
+    res.cookie("cartId", cart.id);
+  } else if (req.cookies.cartId) {
+    await Cart.updateOne(
+      { _id: req.cookies.cartId },
+      { user_id: user.id }
+    );
+  }
+}
 
 
 // [GET] /user/register
@@ -61,6 +80,12 @@ module.exports.loginPost = async (req, res) => {
   }
 
   // check password 
+  if(!user.password){
+    req.flash("error", "Tài khoản này được đăng ký bằng Google. Vui lòng tiếp tục với Google hoặc dùng Quên mật khẩu để tạo mật khẩu.");
+    res.redirect(req.get("Referer") || "/user/login");
+    return;
+  }
+
   if(md5(password) !== user.password){
     req.flash("error", "Sai mật khẩu");
     res.redirect(req.get("Referer") || "/");
@@ -74,20 +99,7 @@ module.exports.loginPost = async (req, res) => {
     return;
   }
 
-  const cart = await Cart.findOne({
-    user_id: user.id 
-  });
-
-  if(cart){
-    res.cookie("cartId", cart.id);
-  }else{
-    // khi đăng nhập thì sẽ update user_id cho giỏ hàng
-    await Cart.updateOne({
-      _id: req.cookies.cartId,
-    },{
-      user_id: user.id
-    });
-  }
+  await syncCartForUser(req, res, user);
 
   const cookieOptions = {
     httpOnly: true, 
@@ -106,6 +118,133 @@ module.exports.loginPost = async (req, res) => {
   res.cookie("tokenUser", user.tokenUser, cookieOptions);
   res.redirect("/"); 
 }
+
+// [GET] /user/auth/google
+module.exports.googleAuth = (req, res) => {
+  if (!googleAuthConfig.clientId || !googleAuthConfig.clientSecret) {
+    req.flash("error", "Tính năng đăng nhập bằng Google chưa được cấu hình (thiếu GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).");
+    return res.redirect("/user/login");
+  }
+
+  const state = crypto.randomBytes(24).toString("hex");
+  res.cookie("google_oauth_state", state, {
+    httpOnly: true,
+    sameSite: "lax",
+    maxAge: 10 * 60 * 1000,
+  });
+
+  const params = new URLSearchParams({
+    client_id: googleAuthConfig.clientId,
+    redirect_uri: resolveGoogleCallbackUrl(req),
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    prompt: "select_account",
+  });
+
+  return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+};
+
+// [GET] /user/auth/google/callback
+module.exports.googleAuthCallback = async (req, res) => {
+  try {
+    const { code, state, error } = req.query;
+    const savedState = req.cookies.google_oauth_state;
+    res.clearCookie("google_oauth_state");
+
+    if (error) {
+      req.flash("error", "Bạn đã hủy đăng nhập bằng Google.");
+      return res.redirect("/user/login");
+    }
+
+    if (!code || !state || !savedState || state !== savedState) {
+      req.flash("error", "Phiên xác thực Google không hợp lệ. Vui lòng thử lại!");
+      return res.redirect("/user/login");
+    }
+
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: googleAuthConfig.clientId,
+        client_secret: googleAuthConfig.clientSecret,
+        redirect_uri: resolveGoogleCallbackUrl(req),
+        grant_type: "authorization_code",
+      }),
+    });
+
+    if (!tokenRes.ok) {
+      req.flash("error", "Không thể xác thực với Google. Vui lòng thử lại!");
+      return res.redirect("/user/login");
+    }
+
+    const tokenData = await tokenRes.json();
+    const userInfoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+
+    if (!userInfoRes.ok) {
+      req.flash("error", "Không thể lấy thông tin tài khoản Google.");
+      return res.redirect("/user/login");
+    }
+
+    const profile = await userInfoRes.json();
+    if (!profile.email || !profile.sub) {
+      req.flash("error", "Tài khoản Google không cung cấp địa chỉ email hợp lệ.");
+      return res.redirect("/user/login");
+    }
+
+    let user = await User.findOne({
+      deleted: false,
+      $or: [{ googleId: profile.sub }, { email: profile.email }],
+    });
+
+    if (user) {
+      if (user.status === "inactive") {
+        req.flash("error", "Tài khoản đang bị khóa!");
+        return res.redirect("/user/login");
+      }
+
+      let updated = false;
+      if (!user.googleId) {
+        user.googleId = profile.sub;
+        updated = true;
+      }
+      if (!user.avatar && profile.picture) {
+        user.avatar = profile.picture;
+        updated = true;
+      }
+      if (updated) await user.save();
+    } else {
+      user = new User({
+        fullName: profile.name || profile.email.split("@")[0],
+        email: profile.email,
+        googleId: profile.sub,
+        avatar: profile.picture || "",
+        authProvider: "google",
+        tokenUser: generateHelper.generateRandomString(20),
+        status: "active",
+      });
+      await user.save();
+    }
+
+    await syncCartForUser(req, res, user);
+
+    const expiresIn = 30 * 24 * 60 * 60 * 1000;
+    res.cookie("tokenUser", user.tokenUser, {
+      httpOnly: true,
+      expires: new Date(Date.now() + expiresIn),
+    });
+
+    req.flash("success", "Đăng nhập bằng Google thành công!");
+    return res.redirect("/");
+  } catch (err) {
+    console.error("Google OAuth error:", err);
+    req.flash("error", "Có lỗi xảy ra khi đăng nhập bằng Google. Vui lòng thử lại!");
+    return res.redirect("/user/login");
+  }
+};
 
 // [GET] /user/logout
 module.exports.logout = async (req, res) => {

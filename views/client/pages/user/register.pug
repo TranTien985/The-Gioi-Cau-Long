@@ -1,56 +1,110 @@
 extends ../../layouts/auth.pug
-include ../../mixins/show-alert.pug
 
-block main 
-  +alert-error(5000)
+block main
+  main.auth-split-wrapper
+    .auth-split-card
+      //- Cột trái: Ảnh cầu lông nổi bật
+      aside.auth-visual(aria-label="Thế Giới Cầu Lông")
+        img.auth-visual-img(src="/images/auth-badminton-hero.jpg", alt="Vợt cầu lông và quả cầu lông chuyên nghiệp")
+        .auth-visual-overlay
+        .auth-visual-top
+          a.auth-brand-link(href="/", aria-label="Về trang chủ Thế Giới Cầu Lông")
+            img.auth-brand-logo(src="/images/img_header/The-gioi-cau-long-logo.png", alt="Thế Giới Cầu Lông")
+        .auth-visual-bottom
+          span.auth-visual-badge Thành viên mới
+          h2.auth-visual-heading Bắt đầu hành trình cầu lông cùng chúng tôi
+          p.auth-visual-text Tạo tài khoản để đặt hàng nhanh hơn, theo dõi vận chuyển trực tuyến và nhận ưu đãi độc quyền.
 
-  .container.my-5 
-    .row.justify-content-center 
-      .col-8 
-        h1(class="text-center") Đăng ký tài khoản 
-        form(
-          action=`/user/register`
-          method="POST"
-        )
-          div(class="form-group")
-            label(for="fullName") Họ và tên
-            input(
+      //- Cột phải: Form đăng ký (Google ở phía dưới)
+      section.auth-panel(aria-labelledby="auth-register-title")
+        .auth-mobile-brand
+          a.auth-brand-link(href="/", aria-label="Về trang chủ Thế Giới Cầu Lông")
+            img.auth-brand-logo(src="/images/img_header/The-gioi-cau-long-logo.png", alt="Thế Giới Cầu Lông")
+
+        header.auth-header
+          h1#auth-register-title.auth-title Tạo tài khoản
+          p.auth-subtitle Điền thông tin bên dưới để đăng ký ngay
+
+        form.auth-form(action="/user/register", method="POST")
+          .auth-field
+            label.auth-label(for="fullName") Họ và tên
+            input#fullName.auth-input(
               type="text"
-              class="form-control"
-              id="fullName"
               name="fullName"
+              placeholder="Nguyễn Văn A"
               required
+              autocomplete="name"
             )
-          div(class="form-group")
-            label(for="email") Email 
-            input(
-              type="text"
-              class="form-control"
-              id="email"
+
+          .auth-field
+            label.auth-label(for="email") Email
+            input#email.auth-input(
+              type="email"
               name="email"
+              placeholder="ban@example.com"
               required
+              autocomplete="email"
             )
-          div(class="form-group")
-            label(for="phone") Số điện thoại
-            input(
-              class="form-control"
+
+          .auth-field
+            label.auth-label(for="phone")
+              | Số điện thoại 
+              span.auth-label-optional (không bắt buộc)
+            input#phone.auth-input(
               type="tel"
               name="phone"
+              placeholder="09xxxxxxxx"
               minlength="10"
               maxlength="10"
+              autocomplete="tel"
               oninput="this.value = this.value.replace(/[^0-9]/g, '')"
             )
-          div(class="form-group")
-            label(for="password") Mật Khẩu 
-            input(
-              type="password"
-              class="form-control"
-              id="password"
-              name="password"
-              required
-            )
-          div(class="form-group")
-            button(
-              type="submit"
-              class="btn btn-primary btn-block"
-            ) Đăng ký
+
+          .auth-field
+            label.auth-label(for="password") Mật khẩu
+            .password-field
+              input#password.auth-input(
+                type="password"
+                name="password"
+                placeholder="Tối thiểu 6 ký tự"
+                required
+                autocomplete="new-password"
+              )
+              button.password-toggle(
+                type="button"
+                data-toggle-password="password"
+                aria-label="Hiện mật khẩu"
+                aria-pressed="false"
+              )
+                svg.icon-eye(width="18", height="18", viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="2", stroke-linecap="round", stroke-linejoin="round", aria-hidden="true")
+                  path(d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z")
+                  circle(cx="12", cy="12", r="3")
+                svg.icon-eye-off(width="18", height="18", viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="2", stroke-linecap="round", stroke-linejoin="round", aria-hidden="true")
+                  path(d="M9.88 9.88a3 3 0 1 0 4.24 4.24")
+                  path(d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68")
+                  path(d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61")
+                  line(x1="2", y1="2", x2="22", y2="22")
+
+          button.btn-auth-primary(type="submit", data-loading-text="Đang tạo tài khoản...") Đăng ký
+
+        .auth-divider
+          span hoặc tiếp tục với
+
+        a.btn-google(href="/user/auth/google")
+          svg.btn-google-icon(viewBox="0 0 24 24", aria-hidden="true")
+            path(fill="#4285F4", d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z")
+            path(fill="#34A853", d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.77H1.39v3.09A12 12 0 0 0 12 24z")
+            path(fill="#FBBC05", d="M5.39 14.32a7.21 7.21 0 0 1 0-4.64V6.59H1.39a12 12 0 0 0 0 10.82l4-3.09z")
+            path(fill="#EA4335", d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.39 6.59l4 3.09A7.16 7.16 0 0 1 12 4.75z")
+          span Đăng ký bằng Google
+
+        footer.auth-footer
+          span Đã có tài khoản? 
+          a.auth-link(href="/user/login") Đăng nhập
+
+    .auth-back-home
+      a.auth-back-link(href="/")
+        svg(width="16", height="16", viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="2", stroke-linecap="round", stroke-linejoin="round", aria-hidden="true")
+          line(x1="19", y1="12", x2="5", y2="12")
+          polyline(points="12 19 5 12 12 5")
+        span Quay lại trang chủ

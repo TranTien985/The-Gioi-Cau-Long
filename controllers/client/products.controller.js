@@ -34,10 +34,10 @@ module.exports.index = async (req, res) => {
     sort.position = "desc";
   }
   
-  const products = await Product.find(find)
+  const products = await Product.find(find).select("title slug thumbnail price discountPercentage rating quantity_sold position")
     .sort(sort)
     .limit(objectPagination.limitItems)
-    .skip(objectPagination.skip);
+    .skip(objectPagination.skip).lean();
 
   // hàm này dùng để tính giá tiền khi có giảm giá
   const newProducts = productsHelper.priceNewProducts(products)
@@ -233,7 +233,7 @@ module.exports.category = async (req, res) => {
     );
     
     // TRUY VẤN SẢN PHẨM VÀ ÁP DỤNG PHÂN TRANG
-    const products = await Product.find(find)
+    const products = await Product.find(find).select("title slug thumbnail price discountPercentage rating quantity_sold position")
         .sort({ position : "desc" })
         .limit(objectPagination.limitItems) 
         .skip(objectPagination.skip)

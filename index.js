@@ -1,4 +1,5 @@
 const express = require('express');
+const compression = require('compression');
 const path = require('path'); // dành cho TinyMCE
 const methodOverride = require('method-override');
 const database = require("./config/database");
@@ -15,7 +16,11 @@ const routeAdmin = require('./routes/admin/index.route'); //import routes dành 
 const route = require('./routes/client/index.route'); // import file routes 
 const app = express()
 app.set('trust proxy', 1);
+app.set('etag', false);
 const port = process.env.PORT || 3000;
+
+// Nén Gzip chuẩn Express cho HTML/CSS/JS/JSON
+app.use(compression());
 
 app.use(methodOverride('_method')) // thư viện ghi đề phương thức PATCH 
 
@@ -35,15 +40,15 @@ app.use(flash());
 //End express-flash
 
 // TinyMCE
-app.use('/tinymce', express.static(path.join(__dirname, 'node_modules', 'tinymce')));
+app.use('/tinymce', express.static(path.join(__dirname, 'node_modules', 'tinymce'), { maxAge: '30d' }));
 // End TinyMCE
 
 // pug
 app.set('views', `${__dirname}/views`);
 app.set('view engine', 'pug');
 
-// css, js
-app.use(express.static(`${__dirname}/public`)); // biến __dirname dùng để trỏ cấu trúc thư mục của dự án
+// css, js, images (cache trình duyệt 7 ngày + ETag tự kiểm tra khi file đổi)
+app.use(express.static(`${__dirname}/public`, { maxAge: '7d', etag: true })); // biến __dirname dùng để trỏ cấu trúc thư mục của dự án
 
 // App locals Variable
 app.locals.prefixAdmin = systemConfig.prefixAdmin;
@@ -58,6 +63,12 @@ app.get('/health', (req, res) => {
 // Webhook ngân hàng (SePay) - đặt TRƯỚC các route client để không chạy qua middleware giỏ hàng/danh mục
 const checkoutController = require('./controllers/client/checkout.controller');
 app.post('/webhook/sepay', express.json(), checkoutController.sepayWebhook);
+
+// Trang động (HTML theo phiên đăng nhập/giỏ hàng) không lưu cache trình duyệt, tránh lỗi 304 ETag cũ
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  next();
+});
 
 routeAdmin(app)
 route(app)

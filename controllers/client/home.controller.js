@@ -1,120 +1,89 @@
-const ProductCategory = require("../../models/product-category.model"); //database
-const Product = require("../../models/product.model"); //database
-const News = require("../../models/news.model"); //database
-const NewsCategory = require("../../models/news-category.model"); //database
+const Product = require("../../models/product.model");
+const News = require("../../models/news.model");
 
+const productsHelper = require("../../helpers/products");
+const categoryMiddleware = require("../../middlewares/clients/category.middlewares");
 
-const productsHelper = require("../../helpers/products")
-const productCategoryHelper = require("../../helpers/product-category")
+const PRODUCT_CARD_FIELDS =
+  "title slug thumbnail price discountPercentage rating quantity_sold position featured";
 
 // [GET] /
 module.exports.index = async (req, res) => {
-  let find = {
-      deleted: false,
-      availabilityStatus: "In Stock" 
+  const find = {
+    deleted: false,
+    availabilityStatus: "In Stock",
   };
 
-  // Lấy ra sản phẩm nổi bật
-  const productsFeatured = await Product.find({
-    featured: "1",
-    deleted: false,
-    availabilityStatus: "In Stock"
-  }).limit(10);
-  const newProductsFeatured = productsHelper.priceNewProducts(productsFeatured)
-  // end lấy ra sản phẩm nổi bật 
+  // Lấy danh mục từ cache RAM thay vì query & đệ quy nhiều vòng xuống MongoDB
+  const { productCategories } = await categoryMiddleware.loadLayoutCategories();
 
-  // Lấy ra sản phẩm mới nhất 
-  const productsNew = await Product.find({
-    deleted: false,
-    availabilityStatus: "In Stock"
-  }).sort({ position : "desc"}).limit(8);
-  const newProductsNew = productsHelper.priceNewProducts(productsNew)
-  // end Lấy ra sản phẩm mới nhất 
+  const getCategoryFamilyIds = (slug) => {
+    const root = productCategories.find((c) => c.slug === slug);
+    if (!root) return null;
+    const subIds = categoryMiddleware.getDescendantCategoryIds(productCategories, root.id);
+    return [root.id, ...subIds];
+  };
 
-  // Sản phẩm bán chạy 
-  const bestSellingProducts = await Product.find(find)
-    .sort({ quantity_sold: "desc" })
-    .limit(8);
-  const newBestSellingProducts = productsHelper.priceNewProducts(bestSellingProducts)
-  // end lấy ra sản phẩm bán chạy
+  const racketIds = getCategoryFamilyIds("vot-cau-long");
+  const accessoryIds = getCategoryFamilyIds("phu-kien-cau-long");
+  const shoeIds = getCategoryFamilyIds("giay-cau-long");
 
-  // Lấy Vợt Cầu Lông 
-  const racketCategory = await ProductCategory.findOne({
-    slug: "vot-cau-long", 
-    deleted: false
-  });
-  let racketProducts = [];
-  if (racketCategory) {
-    // Lấy danh sách ID con
-    const listSubCategory = await productCategoryHelper.getSubCategory(racketCategory.id);
-    const listSubCategoryId = listSubCategory.map(item => item.id);
-
-    // Sửa lại query dùng $in
-    racketProducts = await Product.find({
-      product_category_id: { $in: [racketCategory.id, ...listSubCategoryId] },
-      ...find
-    }).limit(8);
-  }
-  const newRacketProducts = productsHelper.priceNewProducts(racketProducts)
-  // end Lấy Vợt Cầu Lông 
-
-  // Lấy Phụ Kiện 
-  const accessoryCategory = await ProductCategory.findOne({
-    slug: "phu-kien-cau-long", 
-    deleted: false
-  });
-  let accessoryProducts = [];
-  if (accessoryCategory) {
-    // Lấy danh sách ID con
-    const listSubCategory = await productCategoryHelper.getSubCategory(accessoryCategory.id);
-    const listSubCategoryId = listSubCategory.map(item => item.id);
-
-    // Sửa lại query dùng $in
-    accessoryProducts = await Product.find({
-      product_category_id: { $in: [accessoryCategory.id, ...listSubCategoryId] },
-      ...find
-    }).limit(8);
-  }
-  const newAccessoryProducts= productsHelper.priceNewProducts(accessoryProducts)
-  // end Lấy Phụ Kiện 
-
-  // Lấy Giày 
-  const shoeCategory = await ProductCategory.findOne({
-    slug: "giay-cau-long", 
-    deleted: false
-  });
-  let shoeProducts = [];
-  if (shoeCategory) {
-    // Lấy danh sách ID con
-    const listSubCategory = await productCategoryHelper.getSubCategory(shoeCategory.id);
-    const listSubCategoryId = listSubCategory.map(item => item.id);
-
-    // Sửa lại query dùng $in
-    shoeProducts = await Product.find({
-      product_category_id: { $in: [shoeCategory.id, ...listSubCategoryId] },
-      ...find
-    }).limit(8);
-  }
-  const newShoeProducts= productsHelper.priceNewProducts(shoeProducts)
-  // end Lấy Giày 
-
-  // Lấy ra tin tức nổi bật
-  const newsFeatured = await News.find({
-    featured: "1",
-    deleted: false,
-    availabilityStatus: "In Stock"
-  }).limit(6);
-  // end lấy ra tin tức nổi bật
-
+  // Chạy SONG SONG toàn bộ 7 truy vấn trong 1 lượt mạng duy nhất
+  const [
+    productsFeatured,
+    productsNew,
+    bestSellingProducts,
+    racketProducts,
+    accessoryProducts,
+    shoeProducts,
+    newsFeatured,
+  ] = await Promise.all([
+    Product.find({ ...find, featured: "1" })
+      .select(PRODUCT_CARD_FIELDS)
+      .limit(10)
+      .lean(),
+    Product.find(find)
+      .select(PRODUCT_CARD_FIELDS)
+      .sort({ position: "desc" })
+      .limit(8)
+      .lean(),
+    Product.find(find)
+      .select(PRODUCT_CARD_FIELDS)
+      .sort({ quantity_sold: "desc" })
+      .limit(8)
+      .lean(),
+    racketIds
+      ? Product.find({ ...find, product_category_id: { $in: racketIds } })
+          .select(PRODUCT_CARD_FIELDS)
+          .limit(8)
+          .lean()
+      : Promise.resolve([]),
+    accessoryIds
+      ? Product.find({ ...find, product_category_id: { $in: accessoryIds } })
+          .select(PRODUCT_CARD_FIELDS)
+          .limit(8)
+          .lean()
+      : Promise.resolve([]),
+    shoeIds
+      ? Product.find({ ...find, product_category_id: { $in: shoeIds } })
+          .select(PRODUCT_CARD_FIELDS)
+          .limit(8)
+          .lean()
+      : Promise.resolve([]),
+    News.find({ featured: "1", deleted: false, availabilityStatus: "In Stock" })
+      .select("title slug thumbnail description createAt createdAt prioritize")
+      .limit(6)
+      .lean(),
+  ]);
 
   res.render("client/pages/home/index", {
     pageTitle: "Trang chủ",
-    productsFeatured: newProductsFeatured, // sản phẩm nổi bật
-    productsNew: newProductsNew, // sản phẩm mới 
-    newBestSellingProducts: newBestSellingProducts, // sản phẩm bán chạy
-    newRacketProducts: newRacketProducts, // vợt cầu lông
-    newAccessoryProducts: newAccessoryProducts, // phụ kiện cầu lông 
-    newShoeProducts: newShoeProducts, // giày cầu lông
-    newsFeatured: newsFeatured, // tin tức nổi bật
+    productsFeatured: productsHelper.priceNewProducts(productsFeatured),
+    productsNew: productsHelper.priceNewProducts(productsNew),
+    newBestSellingProducts: productsHelper.priceNewProducts(bestSellingProducts),
+    newRacketProducts: productsHelper.priceNewProducts(racketProducts),
+    newAccessoryProducts: productsHelper.priceNewProducts(accessoryProducts),
+    newShoeProducts: productsHelper.priceNewProducts(shoeProducts),
+    newsFeatured: newsFeatured,
   });
 };
