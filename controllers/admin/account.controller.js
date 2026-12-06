@@ -10,15 +10,17 @@ module.exports.index = async (req, res) => {
     deleted: false,
   }
 
-  const records = await Account.find(find).select("-password -token");
-  // trả về tất cả dữ liệu trừ password cả token
+  const records = await Account.find(find).select("-password -token").lean();
+  const roleIds = [...new Set(records.map((item) => item.role_id).filter(Boolean))];
+  const roles =
+    roleIds.length > 0
+      ? await Role.find({ _id: { $in: roleIds }, deleted: false }).select("title").lean()
+      : [];
+  const roleMap = new Map(roles.map((r) => [String(r._id), r]));
 
-  for (const item of records){
-    const role = await Role.findOne({
-      _id: item.role_id,
-      deleted: false,
-    })
-    item.role = role
+  for (const item of records) {
+    item.id = String(item._id);
+    item.role = item.role_id ? roleMap.get(String(item.role_id)) || null : null;
   }
   
   

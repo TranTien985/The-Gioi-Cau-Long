@@ -3,34 +3,34 @@ const Product = require("../../models/product.model");
 const User = require("../../models/user.model");
 const Order = require("../../models/orders.model");
 
-const filterStatusHelper = require("../../helpers/filterReviewRating"); // lọc
-const SearchHelper = require("../../helpers/search"); // tìm kiếm
-const paginationHelper = require("../../helpers/pagination"); // phân trang
+const filterStatusHelper = require("../../helpers/filterReviewRating");
+const SearchHelper = require("../../helpers/search");
+const paginationHelper = require("../../helpers/pagination");
 
 const updateProductRatings = async (productIds) => {
   const uniqueProductIds = [...new Set(productIds.filter(Boolean))];
+  await Promise.all(
+    uniqueProductIds.map(async (productId) => {
+      const reviews = await Review.find({
+        product_id: productId,
+        status: { $in: ["approved", "active"] },
+        deleted: false,
+      })
+        .select("rating")
+        .lean();
 
-  for (const productId of uniqueProductIds) {
-    const reviews = await Review.find({
-      product_id: productId,
-      status: { $in: ["approved", "active"] },
-      deleted: false
-    }).select("rating").lean();
+      const averageRating =
+        reviews.length > 0
+          ? reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / reviews.length
+          : 0;
 
-    const averageRating = reviews.length > 0
-      ? reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / reviews.length
-      : 0;
-
-    await Product.updateOne(
-      { _id: productId },
-      { rating: Number(averageRating.toFixed(1)) }
-    );
-  }
+      await Product.updateOne({ _id: productId }, { rating: Number(averageRating.toFixed(1)) });
+    })
+  );
 };
 
 // [GET] /admin/reviews
 module.exports.index = async (req, res) => {
-  // Bộ lọc trạng thái kiểm duyệt
   const filterStatus = filterStatusHelper.filterStatus(req.query);
   let find = {
     deleted: false,
@@ -38,12 +38,14 @@ module.exports.index = async (req, res) => {
 
   if (req.query.status) {
     if (req.query.status === "images") {
-      find.$and = [{
-        $or: [
-          { images: { $exists: true, $ne: [] } },
-          { videos: { $exists: true, $ne: [] } }
-        ]
-      }];
+      find.$and = [
+        {
+          $or: [
+            { images: { $exists: true, $ne: [] } },
+            { videos: { $exists: true, $ne: [] } },
+          ],
+        },
+      ];
     } else if (req.query.status === "approved") {
       find.status = { $in: ["approved", "active"] };
     } else if (req.query.status === "pending") {
@@ -51,31 +53,18 @@ module.exports.index = async (req, res) => {
     }
   }
 
-  // 2. Xử lý TÌM KIẾM (Search) - Đặt đoạn này lên TRƯỚC khi query Review
   const objectSearch = SearchHelper(req.query);
 
   if (objectSearch.regex) {
-    // Tìm các Sản phẩm có tên khớp từ khóa
-    const products = await Product.find({
-      title: objectSearch.regex,
-      deleted: false
-    }).select("id");
-    const productIds = products.map(item => item.id);
+    const [products, users, orders] = await Promise.all([
+      Product.find({ title: objectSearch.regex, deleted: false }).select("_id").lean(),
+      User.find({ fullName: objectSearch.regex, deleted: false }).select("_id").lean(),
+      Order.find({ orderCode: objectSearch.regex, deleted: false }).select("_id").lean(),
+    ]);
+    const productIds = products.map((item) => String(item._id));
+    const userIds = users.map((item) => String(item._id));
+    const orderIds = orders.map((item) => String(item._id));
 
-    // Tìm các User có tên khớp từ khóa
-    const users = await User.find({
-      fullName: objectSearch.regex,
-      deleted: false
-    }).select("id");
-    const userIds = users.map(item => item.id);
-
-    const orders = await Order.find({
-      orderCode: objectSearch.regex,
-      deleted: false
-    }).select("_id");
-    const orderIds = orders.map(item => item.id);
-
-    // Gộp điều kiện vào biến find bằng toán tử $or
     find.$and = [
       ...(find.$and || []),
       {
@@ -83,13 +72,12 @@ module.exports.index = async (req, res) => {
           { product_id: { $in: productIds } },
           { "createdBy.user_id": { $in: userIds } },
           { order_id: { $in: orderIds } },
-          { content: objectSearch.regex }
-        ]
-      }
+          { content: objectSearch.regex },
+        ],
+      },
     ];
   }
 
-  // --- PAGINATION  ---
   const countReviews = await Review.countDocuments(find);
   let objectPagination = paginationHelper(
     { currentPage: 1, limitItems: 10 },
@@ -100,24 +88,35 @@ module.exports.index = async (req, res) => {
   const reviews = await Review.find(find)
     .sort({ createdAt: -1 })
     .limit(objectPagination.limitItems)
-    .skip(objectPagination.skip);      
+    .skip(objectPagination.skip)
+    .lean();
+
+  // Gộp 3 query $in song song thay cho 30 câu query N+1 nối tiếp
+  const userIds = [...new Set(reviews.map((r) => r.createdBy?.user_id).filter(Boolean))];
+  const productIds = [...new Set(reviews.map((r) => r.product_id).filter(Boolean))];
+  const orderIds = [...new Set(reviews.map((r) => r.order_id).filter(Boolean))];
+
+  const [users, products, orders] = await Promise.all([
+    userIds.length > 0 ? User.find({ _id: { $in: userIds } }).select("fullName email").lean() : [],
+    productIds.length > 0 ? Product.find({ _id: { $in: productIds } }).select("title slug").lean() : [],
+    orderIds.length > 0 ? Order.find({ _id: { $in: orderIds } }).select("orderCode").lean() : [],
+  ]);
+
+  const userMap = new Map(users.map((u) => [String(u._id), u]));
+  const productMap = new Map(products.map((p) => [String(p._id), p]));
+  const orderMap = new Map(orders.map((o) => [String(o._id), { ...o, id: String(o._id) }]));
 
   for (const review of reviews) {
-    const infoUser = await User.findOne({
-      _id: review.createdBy.user_id
-    });
-
-    const infoProduct = await Product.findOne({
-      _id: review.product_id
-    });
-
-    const infoOrder = review.order_id
-      ? await Order.findOne({ _id: review.order_id }).select("orderCode")
+    review.id = String(review._id);
+    review.infoUser = review.createdBy?.user_id
+      ? userMap.get(String(review.createdBy.user_id)) || null
       : null;
-
-    review.infoUser = infoUser;
-    review.infoProduct = infoProduct;
-    review.infoOrder = infoOrder;
+    review.infoProduct = review.product_id
+      ? productMap.get(String(review.product_id)) || null
+      : null;
+    review.infoOrder = review.order_id
+      ? orderMap.get(String(review.order_id)) || null
+      : null;
   }
 
   res.render("admin/pages/reviews/index", {
@@ -148,7 +147,7 @@ module.exports.changeStatus = async (req, res) => {
       moderatedBy: {
         account_id: res.locals.user.id,
         moderatedAt: new Date(),
-      }
+      },
     }
   );
 
@@ -164,59 +163,56 @@ module.exports.changeStatus = async (req, res) => {
   res.redirect(req.get("Referer") || "/");
 };
 
-// [DELETE] /adim/reviews/deleteItem/:id
+// [DELETE] /admin/reviews/deleteItem/:id
 module.exports.deleteItem = async (req, res) => {
   const id = req.params.id;
 
   const review = await Review.findById(id).select("product_id");
 
-  await Review.deleteOne({_id: id}) //dùng để xóa vĩnh viễn
+  await Review.deleteOne({ _id: id });
 
   if (review) {
     await updateProductRatings([review.product_id]);
   }
 
   req.flash("success", "Xóa đánh giá thành công!");
-
   res.redirect(req.get("Referer") || "/");
 };
 
-// [PATCH] /adim/reviews/change-multi
+// [PATCH] /admin/reviews/change-multi
 module.exports.changeMulti = async (req, res) => {
   const type = req.body.type;
   const ids = req.body.ids.split(",");
   const selectedReviews = await Review.find({
-    _id: { $in: ids }
-  }).select("product_id").lean();
+    _id: { $in: ids },
+  })
+    .select("product_id")
+    .lean();
   const moderatedBy = {
     account_id: res.locals.user.id,
     moderatedAt: new Date(),
   };
-  // dùng split(", ") để convert nó thành một mảng
 
-  // sử dụng updateMany của mongoose
   switch (type) {
     case "approved":
-      await Review.updateMany({ _id: { $in: ids } },{
-        status: "approved",
-        moderatedBy,
+      await Review.updateMany(
+        { _id: { $in: ids } },
+        {
+          status: "approved",
+          moderatedBy,
         }
       );
-      req.flash(
-        "success",
-        `Đã duyệt ${ids.length} đánh giá!`
-      );
+      req.flash("success", `Đã duyệt ${ids.length} đánh giá!`);
       break;
     case "pending":
-      await Review.updateMany({ _id: { $in: ids } },{
-        status: "pending",
-        moderatedBy,
+      await Review.updateMany(
+        { _id: { $in: ids } },
+        {
+          status: "pending",
+          moderatedBy,
         }
       );
-      req.flash(
-        "success",
-        `Đã chuyển ${ids.length} đánh giá về trạng thái chờ duyệt!`
-      );
+      req.flash("success", `Đã chuyển ${ids.length} đánh giá về trạng thái chờ duyệt!`);
       break;
     case "delete-all":
       await Review.updateMany(
@@ -225,19 +221,16 @@ module.exports.changeMulti = async (req, res) => {
           deleted: true,
           deletedBy: {
             account_id: res.locals.user.id,
-            deletedAt: new Date(), 
-          }
+            deletedAt: new Date(),
+          },
         }
       );
       req.flash("success", `Đã xóa thành công ${ids.length} đánh giá!`);
       break;
-
     default:
       break;
   }
 
-  await updateProductRatings(
-    selectedReviews.map(review => review.product_id)
-  );
+  await updateProductRatings(selectedReviews.map((review) => review.product_id));
   res.redirect(req.get("Referer") || "/");
 };

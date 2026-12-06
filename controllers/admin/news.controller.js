@@ -31,26 +31,27 @@ module.exports.index = async (req, res) => {
   }
   // end search
 
-  // --- XỬ LÝ DANH MỤC  ---
-    if (categoryId) {
-      // 1. Lấy tất cả danh mục con
-      const listSubCategory = await getSubCategoryHelper.getSubCategory(categoryId);
-  
-      // 2. Tạo mảng ID
-      const listSubCategoryId = listSubCategory.map(item => item.id);
-      listSubCategoryId.push(categoryId); // Thêm chính nó
-  
-      // 3. Cập nhật biến 'find'
-      find.news_category_id = { $in: listSubCategoryId };
+  // --- XỬ LÝ DANH MỤC (Từ cache RAM thay vì query DB đệ quy) ---
+  const categoryMiddleware = require("../../middlewares/clients/category.middlewares");
+  const { layoutNewsCategory } = await categoryMiddleware.loadLayoutCategories();
+
+  let listCategoryOptions = [];
+  const collectSubIds = (nodes, targetId, matched = false, acc = []) => {
+    for (const node of nodes) {
+      const isMatch = matched || node.id === targetId;
+      if (isMatch) acc.push(node.id);
+      if (node.children?.length) collectSubIds(node.children, targetId, isMatch, acc);
     }
+    return acc;
+  };
 
-  //Pagination
+  if (categoryId) {
+    const matchedIds = collectSubIds(layoutNewsCategory, categoryId);
+    find.news_category_id = { $in: matchedIds.length > 0 ? matchedIds : [categoryId] };
+  }
+
+  // Pagination
   const countNews = await News.countDocuments(find);
-  // dùng để đếm tổng số lượng sản phẩm có trong db
-
-  // đây dùng để truyền đối số sang cho hàm paginationHelper
-  // sau khi truyền hàm bên kia sẽ thực hiện logic và trả lại kết quả cho bên này
-  // cuối cùng là update object
   let objectPagination = paginationHelper(
     {
       currentPage: 1,
@@ -59,65 +60,63 @@ module.exports.index = async (req, res) => {
     req.query,
     countNews
   );
-  // End pagination
 
   // Sort
   let sort = {};
-
   if (req.query.sortKey && req.query.sortValue) {
     sort[req.query.sortKey] = req.query.sortValue;
   } else {
     sort.position = "desc";
   }
-  // End Sort
 
   const news = await News.find(find)
+    .select("title thumbnail position availabilityStatus featured prioritize createdBy updatedBy")
     .sort(sort)
     .limit(objectPagination.limitItems)
-    .skip(objectPagination.skip);
-  // limit(objectPagination.limitItems) giới hạn một trang có bao nhiêu sản phẩm
-  // skip(objectPagination.skip) khi bấm vào trang kế tiếp thì nó sẽ skip qua bao nhiêu sản phẩm
+    .skip(objectPagination.skip)
+    .lean();
 
-  for(const News of news){
-    // lấy ra thông tin người tạo 
-    const user = await Account.findOne({
-      _id : News.createdBy.account_id
-    });
+  // Gộp 1 câu query Account.find thay cho 12 câu query N+1
+  const accountIdSet = new Set();
+  for (const item of news) {
+    item.id = String(item._id);
+    item.createdBy = item.createdBy || {};
+    item.updatedBy = item.updatedBy || [];
+    if (item.createdBy.account_id) accountIdSet.add(item.createdBy.account_id);
+    const lastUpdated = item.updatedBy[item.updatedBy.length - 1];
+    if (lastUpdated?.account_id) accountIdSet.add(lastUpdated.account_id);
+  }
 
-    if(user){
-      News.accountFullName = user.fullName
-    }
+  if (accountIdSet.size > 0) {
+    const accounts = await Account.find({ _id: { $in: [...accountIdSet] } })
+      .select("fullName")
+      .lean();
+    const accountMap = new Map(accounts.map((a) => [String(a._id), a.fullName]));
 
-    // lấy ra thông tin người câp nhật gần nhất 
-    const updatedBy = News.updatedBy.slice(-1)[0]; // lấy ra bản ghi ở vị trí cuối cùng
-
-    if(updatedBy){
-      const userUpdated = await Account.findOne({
-        _id : updatedBy.account_id
-      });
-
-      updatedBy.accountFullName = userUpdated.fullName
+    for (const item of news) {
+      if (item.createdBy.account_id) {
+        item.accountFullName = accountMap.get(String(item.createdBy.account_id)) || "";
+      }
+      const lastUpdated = item.updatedBy[item.updatedBy.length - 1];
+      if (lastUpdated?.account_id) {
+        lastUpdated.accountFullName = accountMap.get(String(lastUpdated.account_id)) || "";
+      }
     }
   }
 
-  // --- XỬ LÝ CÂY DANH MỤC (Cho dropdown filter) ---
-    const allCategories = await NewsCategory.find({ deleted: false });
-    const newNewsCategory = createTreeHelper.tree(allCategories);
-  
-    let listCategoryOptions = [];
-    const flattenCategories = (arr, level = 0) => {
-      arr.forEach(item => {
-          const prefix = Array(level + 1).join("-- ");
-          listCategoryOptions.push({
-              id: item.id,
-              title: prefix + item.title
-          });
-          if(item.children && item.children.length > 0) {
-              flattenCategories(item.children, level + 1);
-          }
+  const flattenCategories = (arr, level = 0) => {
+    arr.forEach((item) => {
+      const prefix = Array(level + 1).join("-- ");
+      listCategoryOptions.push({
+        id: item.id,
+        title: prefix + item.title,
       });
-    }
-    flattenCategories(newNewsCategory);
+      if (item.children && item.children.length > 0) {
+        flattenCategories(item.children, level + 1);
+      }
+    });
+  };
+  flattenCategories(layoutNewsCategory);
 
 
   res.render("admin/pages/news/index", {
@@ -207,19 +206,22 @@ module.exports.changeMulti = async (req, res) => {
       req.flash("success", `Đã xóa thành công ${ids.length} tin tức!`);
       break;
     case "change-position":
-      // vì các giá trị của position khác nhau nên ta sẽ phải sử dụng forof
-      // để có thể duyệt qua từng phần tử trong mảng
-      for (const item of ids) {
-        let [id, position] = item.split("-"); // sau đó ta sẽ từ mảng tách chuỗi ra
-        position = parseInt(position); // vì position là number nên ta phải convert lại kiểu cho dữ liệu
+      const bulkOps = ids
+        .map((item) => {
+          const [id, rawPos] = item.split("-");
+          const position = parseInt(rawPos, 10);
+          if (!id || Number.isNaN(position)) return null;
+          return {
+            updateOne: {
+              filter: { _id: id },
+              update: { position, $push: { updatedBy } },
+            },
+          };
+        })
+        .filter(Boolean);
 
-        await News.updateOne(
-          { _id: id },
-          {
-            position: position,
-            $push: {updatedBy: updatedBy} 
-          }
-        );
+      if (bulkOps.length > 0) {
+        await News.bulkWrite(bulkOps);
       }
       req.flash(
         "success",

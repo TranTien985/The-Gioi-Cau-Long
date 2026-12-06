@@ -1,105 +1,71 @@
 const ProductCategory = require("../../models/product-category.model");
 const Product = require("../../models/product.model");
-const Order = require("../../models/orders.model"); 
+const Order = require("../../models/orders.model");
 const User = require("../../models/user.model");
 
 // [GET] /admin/dashboard
 module.exports.dashboard = async (req, res) => {
-  // KHAI BÁO (Initialize)
+  // Chạy SONG SONG toàn bộ thống kê (4 aggregate $group thay cho 12 countDocuments) + 2 danh sách trong 1 lượt mạng duy nhất
+  const [catStats, prodStats, orderStats, userStats, recentOrders, topSellingProducts] =
+    await Promise.all([
+      ProductCategory.aggregate([
+        { $match: { deleted: false } },
+        { $group: { _id: "$availabilityStatus", count: { $sum: 1 } } },
+      ]),
+      Product.aggregate([
+        { $match: { deleted: false } },
+        { $group: { _id: "$availabilityStatus", count: { $sum: 1 } } },
+      ]),
+      Order.aggregate([
+        { $match: { deleted: false } },
+        { $group: { _id: "$orderStatus", count: { $sum: 1 } } },
+      ]),
+      User.aggregate([
+        { $match: { deleted: false } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+      Order.find({ deleted: false })
+        .select("orderCode shippingAddress totalPrice totalAmount orderStatus")
+        .sort({ createdAt: -1 })
+        .limit(7)
+        .lean(),
+      Product.find({ deleted: false })
+        .select("title thumbnail price quantity_sold")
+        .sort({ quantity_sold: -1 })
+        .limit(5)
+        .lean(),
+    ]);
+
+  const sumAll = (rows) => rows.reduce((s, r) => s + r.count, 0);
+  const countBy = (rows, key) => rows.find((r) => r._id === key)?.count || 0;
+
   const statistic = {
     categoryProduct: {
-      total: 0,
-      active: 0,
-      inactive: 0
+      total: sumAll(catStats),
+      active: countBy(catStats, "In Stock"),
+      inactive: countBy(catStats, "Low Stock"),
     },
     product: {
-      total: 0,
-      active: 0,
-      inactive: 0
+      total: sumAll(prodStats),
+      active: countBy(prodStats, "In Stock"),
+      inactive: countBy(prodStats, "Low Stock"),
     },
-    order: { 
-      total: 0,
-      active: 0,
-      inactive: 0
+    order: {
+      total: sumAll(orderStats),
+      active: countBy(orderStats, "Delivered"),
+      inactive: countBy(orderStats, "Cancelled"),
     },
     user: {
-      total: 0,
-      active: 0,
-      inactive: 0
-    }
+      total: sumAll(userStats),
+      active: countBy(userStats, "active"),
+      inactive: countBy(userStats, "inactive"),
+    },
   };
 
-  // --- Category ---
-  statistic.categoryProduct.total = await ProductCategory.countDocuments({
-    deleted: false,
-  });
-  statistic.categoryProduct.active = await ProductCategory.countDocuments({
-    availabilityStatus: "In Stock",
-    deleted: false,
-  });
-  statistic.categoryProduct.inactive = await ProductCategory.countDocuments({
-    availabilityStatus: "Low Stock",
-    deleted: false,
-  });
-
-  // --- Product ---
-  statistic.product.total = await Product.countDocuments({
-    deleted: false,
-  });
-  statistic.product.active = await Product.countDocuments({
-    availabilityStatus: "In Stock",
-    deleted: false,
-  });
-  statistic.product.inactive = await Product.countDocuments({
-    availabilityStatus: "Low Stock",
-    deleted: false,
-  });
-
-  // --- Order ---
-  statistic.order.total = await Order.countDocuments({
-    deleted: false,
-  });
-  
-  statistic.order.active = await Order.countDocuments({
-    orderStatus: "Delivered", 
-    deleted: false,
-  });
-
-  statistic.order.inactive = await Order.countDocuments({
-    orderStatus: "Cancelled",
-    deleted: false,
-  });
-
-  // --- User ---
-  statistic.user.total = await User.countDocuments({
-    deleted: false,
-  });
-  statistic.user.active = await User.countDocuments({
-    status: "active",
-    deleted: false,
-  });
-  statistic.user.inactive = await User.countDocuments({
-    status: "inactive",
-    deleted: false,
-  });
-
-  // Lấy đơn hàng mới nhất (Giữ nguyên)
-  const recentOrders = await Order.find({ deleted: false })
-    .sort({ createdAt: -1 })
-    .limit(7);
-
-  // Lấy Top 5 sản phẩm bán chạy (Dựa trên field quantity_sold)
-  const topSellingProducts = await Product.find({
-    deleted: false
-  })
-  .sort({ quantity_sold: -1 }) 
-  .limit(5);                  
-
-  // 3. TRẢ VỀ VIEW
   res.render("admin/pages/dashboard/index", {
     pageTitle: "Trang tổng quan",
-    statistic: statistic,
-    recentOrders: recentOrders,
-    topSellingProducts: topSellingProducts,
+    statistic,
+    recentOrders,
+    topSellingProducts,
   });
 };

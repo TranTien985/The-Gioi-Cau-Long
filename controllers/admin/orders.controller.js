@@ -66,24 +66,9 @@ const incrementQuantitySold = async (products = []) => {
 // [GET] /admin/orders
 module.exports.index = async (req, res) => {
   const filterOrderStatus = filterOrderStatusHelper(req.query);
-  const [pending, confirmed, shipping, delivered, cancelled] = await Promise.all([
-    Order.countDocuments({ deleted: false, orderStatus: "Pending" }),
-    Order.countDocuments({ deleted: false, orderStatus: "Confirmed" }),
-    Order.countDocuments({ deleted: false, orderStatus: "Shipping" }),
-    Order.countDocuments({ deleted: false, orderStatus: "Delivered" }),
-    Order.countDocuments({ deleted: false, orderStatus: "Cancelled" }),
-  ]);
-  const statistic = {
-    pending,
-    confirmed,
-    shipping,
-    delivered,
-    cancelled,
-  };
-
   let find = {
     deleted: false,
-  }; // biến này tượng trưng cho bộ lọc
+  };
 
   if (req.query.orderStatus) {
     find.orderStatus = req.query.orderStatus;
@@ -95,8 +80,25 @@ module.exports.index = async (req, res) => {
     find.orderCode = objectSearch.regex;
   }
 
-  //Pagination
-  const countOrders = await Order.countDocuments(find);
+  // Chạy song song thống kê $group (1 query thay vì 5) cùng với countOrders
+  const [statusCounts, countOrders] = await Promise.all([
+    Order.aggregate([
+      { $match: { deleted: false } },
+      { $group: { _id: "$orderStatus", count: { $sum: 1 } } },
+    ]),
+    Order.countDocuments(find),
+  ]);
+
+  const countByStatus = (s) => statusCounts.find((r) => r._id === s)?.count || 0;
+  const statistic = {
+    pending: countByStatus("Pending"),
+    confirmed: countByStatus("Confirmed"),
+    shipping: countByStatus("Shipping"),
+    delivered: countByStatus("Delivered"),
+    cancelled: countByStatus("Cancelled"),
+  };
+
+  // Pagination
   let objectPagination = paginationHelper(
     {
       currentPage: 1,
@@ -379,20 +381,24 @@ module.exports.detail = async (req, res) => {
     }
 
     if (order.products && order.products.length > 0) {
-      for (const item of order.products) {
-        let productInfo = null;
-        if (item.product_id) {
-          try {
-            // Tìm thông tin sản phẩm kể cả sản phẩm đã xóa mềm
-            productInfo = await Product.findOne({
-              _id: item.product_id,
-            }).select("title thumbnail");
-          } catch (err) {
-            productInfo = null;
-          }
-        }
+      const missingIds = [
+        ...new Set(
+          order.products
+            .filter((item) => (!item.title || !item.thumbnail) && item.product_id)
+            .map((item) => item.product_id)
+        ),
+      ];
 
-        // Ưu tiên snapshot nếu có, fallback sang dữ liệu sản phẩm hoặc mặc định
+      let productMap = new Map();
+      if (missingIds.length > 0) {
+        const products = await Product.find({ _id: { $in: missingIds } })
+          .select("title thumbnail")
+          .lean();
+        productMap = new Map(products.map((p) => [String(p._id), p]));
+      }
+
+      for (const item of order.products) {
+        const productInfo = item.product_id ? productMap.get(String(item.product_id)) : null;
         if (productInfo) {
           item.title = item.title || productInfo.title;
           item.thumbnail = item.thumbnail || productInfo.thumbnail || "";
