@@ -1,0 +1,175 @@
+extends ../../layouts/default.pug
+include ../../mixins/moment.pug
+include ../../mixins/show-alert.pug
+
+block main
+  +alert-success(5000)
+  +alert-error(5000)
+  .order-detail-header.d-flex.justify-content-between.align-items-center.mb-4
+    h1.h3 Chi tiết đơn hàng: ##{order.orderCode || order.id.slice(-6).toUpperCase()}
+    
+    //- Nút quay lại
+    a(href=`${prefixAdmin}/orders` class="btn btn-outline-secondary") 
+      i.fa-solid.fa-arrow-left.mr-2
+      | Quay lại
+
+  //- --- KHỐI THÔNG TIN CHUNG ---
+  .row.mb-4
+    //- Cột trái: Thông tin khách hàng
+    .col-md-7
+      .card.border-0.shadow-sm.h-100
+        .card-header.bg-white.border-bottom-0.pt-4
+          h5.card-title.font-weight-bold <i class="fa-solid fa-user-tag mr-2"></i> Thông tin khách hàng
+        .card-body
+          .row.mb-3
+            .col-4.text-muted Họ và tên:
+            .col-8.font-weight-bold #{order.shippingAddress.fullName}
+          
+          .row.mb-3
+            .col-4.text-muted Số điện thoại:
+            .col-8 #{order.shippingAddress.phone}
+          
+          .row.mb-3
+            .col-4.text-muted Địa chỉ giao hàng:
+            .col-8 #{order.shippingAddress.address}
+          
+          .row
+            .col-4.text-muted Ghi chú:
+            .col-8 #{(order.shippingAddress && order.shippingAddress.note) || "Không có ghi chú"}
+
+    //- Cột phải: Thông tin đơn hàng
+    .col-md-5
+      .card.border-0.shadow-sm.h-100
+        .card-header.bg-white.border-bottom-0.pt-4
+          h5.card-title.font-weight-bold <i class="fa-solid fa-circle-info mr-2"></i> Thông tin đơn hàng
+        .card-body
+          .row.mb-3
+            .col-5.text-muted Mã đơn hàng:
+            .col-7.font-weight-bold ##{order.orderCode || order.id.slice(-6).toUpperCase()}
+          
+          .row.mb-3
+            .col-5.text-muted Ngày đặt hàng:
+            //- Format ngày tháng (bạn có thể dùng thư viện moment.js nếu cần đẹp hơn)
+            .col-7 
+              span 
+                +formatDateTime(order.createdAt)
+            
+          
+          .row.mb-3
+            .col-5.text-muted Phương thức:
+            .col-7.font-weight-bold
+              if order.paymentMethod === 'VNPAY'
+                span.badge.badge-primary VNPAY (Online)
+              else if order.paymentMethod === 'VIETQR'
+                span.badge.badge-info VietQR (Chuyển khoản)
+              else
+                span.badge.badge-secondary COD (Tiền mặt)
+
+          .row.mb-3
+            .col-5.text-muted Thanh toán:
+            .col-7
+              if order.paymentStatus === 'Paid'
+                span.badge.badge-success Đã thanh toán
+              else if order.paymentStatus === 'Refund_Pending'
+                span.badge.badge-info Chờ hoàn tiền
+              else if order.paymentStatus === 'Refunded'
+                span.badge.badge-secondary Đã hoàn tiền
+              else if order.paymentStatus === 'Failed'
+                span.badge.badge-danger Thất bại
+              else
+                span.badge.badge-warning Chưa thanh toán
+
+          if order.orderStatus !== 'Cancelled' && order.paymentStatus !== 'Paid' && (order.paymentMethod === 'VIETQR' || order.paymentMethod === 'VNPAY')
+            .row.mb-3
+              .col-12
+                form(
+                  action=`${prefixAdmin}/orders/confirm-payment/${order.id}?_method=PATCH`
+                  method="POST"
+                  onsubmit="return confirm('Xác nhận đơn hàng này đã thanh toán?')"
+                )
+                  input(type="hidden" name="action" value="mark_paid")
+                  button(type="submit" class="btn btn-success btn-sm") Xác nhận đã nhận tiền
+
+          if order.paymentStatus === 'Refund_Pending'
+            .row.mb-3
+              .col-12
+                form(
+                  action=`${prefixAdmin}/orders/confirm-payment/${order.id}?_method=PATCH`
+                  method="POST"
+                  onsubmit="return confirm('Xác nhận đã hoàn tiền cho khách?')"
+                )
+                  input(type="hidden" name="action" value="mark_refunded")
+                  button(type="submit" class="btn btn-info btn-sm") Xác nhận đã hoàn tiền
+
+          if order.transactionNo
+            .row.mb-3
+              .col-5.text-muted Mã GD VNPAY:
+              .col-7.font-weight-bold.text-info #{order.transactionNo}
+
+          .row.mb-3
+            .col-5.text-muted Trạng thái đơn:
+            .col-7
+              //- Tái sử dụng class badge status cũ
+              if(order.orderStatus == "Pending")
+                span(class="badge badge-pending") Chờ xác nhận
+              else if(order.orderStatus == "Confirmed")
+                span(class="badge badge-confirmed") Đã xác nhận
+              else if(order.orderStatus == "Shipping")
+                span(class="badge badge-shipping") Đang giao
+              else if(order.orderStatus == "Delivered")
+                span(class="badge badge-delivered") Hoàn thành
+              else
+                span(class="badge badge-cancelled") Đã hủy
+
+  //- --- KHỐI DANH SÁCH SẢN PHẨM ---
+  .card.border-0.shadow-sm
+    .card-header.bg-white.border-bottom-0.pt-4
+      h5.card-title.font-weight-bold <i class="fa-solid fa-box mr-2"></i> Danh sách sản phẩm
+    .card-body
+      table.table.table-hover.table-borderless.align-middle
+        thead.bg-light
+          tr
+            th STT
+            th Ảnh
+            th Tên sản phẩm
+            th Giá tiền
+            th Số lượng
+            th.text-right Tổng tiền
+        tbody
+          if(order.products.length > 0)
+            each item, index in order.products
+              tr
+                td #{index + 1}
+                td
+                  img(
+                    src=item.thumbnail 
+                    alt=item.title 
+                    class="img-fluid rounded border" 
+                    style="width: 60px; height: 60px; object-fit: cover;"
+                  )
+                td
+                  div.font-weight-bold #{item.title}
+                  //- Nếu có phân loại (size/màu) thì hiện ở đây
+                
+                td #{item.price.toLocaleString()}đ
+                
+                td #{item.quantity}
+                
+                td.text-right.font-weight-bold #{(item.price * item.quantity).toLocaleString()}đ
+          
+      //- --- TỔNG KẾT TIỀN ---
+      .row.mt-4.justify-content-end
+        .col-md-4
+          .d-flex.justify-content-between.mb-2
+            span.text-muted Tạm tính:
+            span #{(order.totalPrice != null ? order.totalPrice : ((order.totalAmount || 0) - (order.shippingFee || 0))).toLocaleString()}đ
+          
+          .d-flex.justify-content-between.mb-2
+            span.text-muted Phí vận chuyển:
+            span #{order.shippingFee ? order.shippingFee.toLocaleString() + 'đ' : 'Miễn phí (0đ)'}
+          
+          hr
+          
+          .d-flex.justify-content-between.align-items-center
+            span.font-weight-bold.h5 Tổng cộng:
+            span.text-primary.font-weight-bold.h4 #{(order.totalAmount != null ? order.totalAmount : (order.totalPrice || 0)).toLocaleString()}đ

@@ -5,6 +5,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "nodemon --inspect index.js",
+    "prod": "node index.js",
     "postinstall": "patch-package"
   },
   "author": "",
@@ -28,6 +29,7 @@
     "multer": "^2.0.1",
     "nodemailer": "^7.0.5",
     "pug": "^3.0.3",
+    "qs": "^6.17.1",
     "streamifier": "^0.1.1",
     "tinymce": "^7.9.1"
   },

@@ -62,7 +62,7 @@ block main
         value= settingGeneral ? settingGeneral.email : ""
       )
     div(class="form-group")
-      label(for="address") Địa chỉ 
+      label(for="email") Địa chỉ
       input(
         type="text"
         class="form-control"
@@ -70,6 +70,33 @@ block main
         name="address"
         value= settingGeneral ? settingGeneral.address : ""
       )
+    div(class="form-group")
+      label(for="returnPolicy") Chính sách đổi trả
+      textarea(
+        class="form-control textarea-mce"
+        id="returnPolicy"
+        name="returnPolicy"  
+        rows="5"
+      ) #{settingGeneral ? settingGeneral.returnPolicy : ""} 
+
+    div(class="form-group")
+      label(for="shippingPolicy") Chính sách vận chuyển
+      textarea(
+        class="form-control textarea-mce"
+        id="shippingPolicy"
+        name="shippingPolicy" 
+        rows="5"
+      ) #{settingGeneral ? settingGeneral.shippingPolicy : ""}
+
+    div(class="form-group")
+      label(for="warrantyPolicy") Chính sách bảo hành
+      textarea(
+        class="form-control textarea-mce"
+        id="warrantyPolicy"
+        name="warrantyPolicy" 
+        rows="5"
+      ) #{settingGeneral ? settingGeneral.warrantyPolicy : ""}) 
+
     div(class="form-group")
       label(for="copyright") Copyright 
       input(
@@ -79,7 +106,6 @@ block main
         name="copyright"
         value= settingGeneral ? settingGeneral.copyright : ""
       )
-    
     div(class="form-group")
       button(
         type="submit"

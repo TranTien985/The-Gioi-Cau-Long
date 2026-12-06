@@ -95,17 +95,33 @@ module.exports.changeMulti = async (req, res) => {
       );
       break;
     case "delete-all":
-      await ProductCategory.updateMany(
-        { _id: ids },
-        {
-          deleted: true,
-          deletedBy: {
-            account_id: res.locals.user.id,
-            deletedAt: new Date(), 
-          }
-        }
+      const categoryIdsContainingProducts = await Product.distinct(
+        "product_category_id",
+        { product_category_id: { $in: ids } }
       );
-      req.flash("success", `Đã xóa thành công ${ids.length} danh mục!`);
+      const protectedCategoryIds = new Set(categoryIdsContainingProducts);
+      const deletableIds = ids.filter(id => !protectedCategoryIds.has(id));
+
+      if (deletableIds.length > 0) {
+        await ProductCategory.updateMany(
+          { _id: { $in: deletableIds } },
+          {
+            deleted: true,
+            deletedBy: {
+              account_id: res.locals.user.id,
+              deletedAt: new Date(),
+            }
+          }
+        );
+        req.flash("success", `Đã xóa thành công ${deletableIds.length} danh mục!`);
+      }
+
+      if (protectedCategoryIds.size > 0) {
+        req.flash(
+          "error",
+          `${protectedCategoryIds.size} danh mục không thể xóa vì vẫn có sản phẩm thuộc danh mục.`
+        );
+      }
       break;
     case "change-position":
       // vì các giá trị của position khác nhau nên ta sẽ phải sử dụng forof
@@ -137,6 +153,16 @@ module.exports.changeMulti = async (req, res) => {
 // [DELETE] /adim/product-category/deleteItem/:id
 module.exports.deleteItem = async (req, res) => {
   const id = req.params.id;
+
+  const productExists = await Product.exists({
+    product_category_id: id
+  });
+
+  if (productExists) {
+    req.flash("error", "Danh mục sản phẩm không thể xóa vì vẫn có sản phẩm thuộc danh mục này.");
+    res.redirect(req.get("Referer") || "/");
+    return;
+  }
 
   // await ProductCategory.deleteOne({_id: id}) dùng để xóa vĩnh viễn
 

@@ -1,0 +1,186 @@
+extends ../../layouts/default.pug
+include ../../mixins/form-change-multi.pug
+include ../../mixins/sort.pug
+include ../../mixins/show-alert.pug
+include ../../mixins/pagination.pug
+include ../../mixins/filter-status.pug
+include ../../mixins/search-text.pug
+
+block main
+  +alert-success(5000)
+  +alert-error(5000)
+  //- --- KHỐI THỐNG KÊ ---
+  .row.mb-4
+    .col-12
+      .card-statistic-container
+        //- 1. Chờ xác nhận
+        .card-stat-item.item-pending
+          .card-icon
+            i.fa-solid.fa-box-open
+          .card-content
+            span.card-title Chờ xác nhận
+            span.card-value #{statistic.pending}
+
+        //- 2. Đã xác nhận
+        .card-stat-item.item-confirmed
+          .card-icon
+            i.fa-solid.fa-check-to-slot
+          .card-content
+            span.card-title Đã xác nhận
+            span.card-value #{statistic.confirmed}
+
+        //- 3. Đang giao
+        .card-stat-item.item-shipping
+          .card-icon
+            i.fa-solid.fa-truck-fast
+          .card-content
+            span.card-title Đang giao
+            span.card-value #{statistic.shipping}
+
+        //- 4. Hoàn thành
+        .card-stat-item.item-delivered
+          .card-icon
+            i.fa-solid.fa-circle-check
+          .card-content
+            span.card-title Hoàn thành
+            span.card-value #{statistic.delivered}
+
+        //- 5. Đã hủy
+        .card-stat-item.item-cancelled
+          .card-icon
+            i.fa-solid.fa-circle-xmark
+          .card-content
+            span.card-title Đã hủy
+            span.card-value #{statistic.cancelled}
+  .card.mb-3 
+    .card-header Bộ lọc 
+    .card-body
+      .row 
+        .col-3
+          //- sử dụng mixins
+          +sort()
+
+        .col-9
+          +order-filter-status(filterOrderStatus)
+  
+  .card.mb-3 
+    .card-header Tìm kiếm 
+    .card-body 
+      .row
+        .col-6
+          +search-text-order(keyword)
+
+  .card.mb-3
+    .card-header Danh sách đơn hàng
+    .card-body
+      +change-status-orders(`${prefixAdmin}/orders/change-multi?_method=PATCH`)
+
+      table(class="table table-hover table-borderless align-middle" order-checkbox-multi)
+        thead.bg-light
+          tr
+            th 
+              input(type="checkbox" name="checkall")
+            th STT
+            th Mã đơn
+            th Khách hàng
+            th Tổng tiền
+            th Thanh toán
+            th Vị trí 
+            th Trạng thái
+            th Ngày tạo
+            th Hành động
+
+        tbody
+          each item, index in orders
+            tr
+              td 
+                input(
+                  type="checkbox"
+                  name="id"
+                  value=item.id 
+                )
+              td #{pagination.limitItems*(pagination.currentPage - 1) + (index + 1)}
+              td #{item.orderCode}
+              td
+                div <b>#{(item.shippingAddress && item.shippingAddress.fullName) || ""}</b>
+                div #{(item.shippingAddress && item.shippingAddress.phone) || ""}
+              td 
+                b #{(item.totalAmount != null ? item.totalAmount : (item.totalPrice || 0)).toLocaleString()} đ
+              td
+                div
+                  if item.paymentMethod === 'VNPAY'
+                    span.badge.badge-primary.mb-1 VNPAY
+                  else if item.paymentMethod === 'VIETQR'
+                    span.badge.badge-info.mb-1 VietQR
+                  else
+                    span.badge.badge-secondary.mb-1 COD
+                div
+                  if item.paymentStatus === 'Paid'
+                    span.badge.badge-success Đã thanh toán
+                  else if item.paymentStatus === 'Refund_Pending'
+                    span.badge.badge-info Chờ hoàn tiền
+                  else if item.paymentStatus === 'Refunded'
+                    span.badge.badge-secondary Đã hoàn tiền
+                  else if item.paymentStatus === 'Failed'
+                    span.badge.badge-danger Thất bại
+                  else
+                    span.badge.badge-warning Chưa thanh toán
+                if item.paymentMethod === 'VIETQR' && item.orderStatus !== 'Cancelled' && !['Paid', 'Refund_Pending', 'Refunded'].includes(item.paymentStatus)
+                  form.mt-1(
+                    action=`${prefixAdmin}/orders/confirm-payment/${item.id}?_method=PATCH`
+                    method="POST"
+                    onsubmit="return confirm('Xác nhận đã nhận đủ tiền chuyển khoản cho đơn này? (Kiểm tra sao kê ngân hàng trước)')"
+                  )
+                    input(type="hidden" name="action" value="mark_paid")
+                    button.btn.btn-outline-success.btn-sm.py-0(type="submit" style="font-size: 11px")
+                      i.fa-solid.fa-check.mr-1
+                      | Đã nhận tiền
+              td 
+                input(
+                  type="number"
+                  value=item.position 
+                  name="position"
+                  min="1"
+                  style="width: 60px"
+                )
+              td
+                form(
+                  action=`${prefixAdmin}/orders/change-status/${item.id}?_method=PATCH`
+                  method="POST"
+                  order-status-form
+                )
+                  select(
+                    name="status"
+                    class=`order-status-select status-${item.orderStatus.toLowerCase()}`
+                    data-current-status=item.orderStatus
+                    disabled=(item.orderStatus === "Delivered" || item.orderStatus === "Cancelled")
+                    order-status-select
+                  )
+                    if(item.orderStatus === "Pending")
+                      option(value="Pending" selected) Chờ xác nhận
+                      option(value="Confirmed") Đã xác nhận
+                      option(value="Cancelled") Đã hủy
+                    else if(item.orderStatus === "Confirmed")
+                      option(value="Confirmed" selected) Đã xác nhận
+                      option(value="Shipping") Đang giao
+                      option(value="Cancelled") Đã hủy
+                    else if(item.orderStatus === "Shipping")
+                      option(value="Shipping" selected) Đang giao
+                      option(value="Delivered") Đã giao
+                      option(value="Cancelled") Đã hủy
+                    else if(item.orderStatus === "Delivered")
+                      option(value="Delivered" selected) Đã giao
+                    else
+                      option(value="Cancelled" selected) Đã hủy
+
+              td #{item.createdAt ? item.createdAt.toLocaleString() : ""}
+              
+              td
+                a(
+                  href=`${prefixAdmin}/orders/detail/${item.id}`
+                  class="btn btn-secondary btn-sm"
+                ) Chi tiết
+  
+  +pagination(pagination)
+
+  script(src="/admin/js/order.js")

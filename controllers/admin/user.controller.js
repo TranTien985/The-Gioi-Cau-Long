@@ -10,9 +10,8 @@ module.exports.index = async (req, res) => {
     deleted: false,
   };
 
-  const status = req.query.status || req.query.availabilityStatus;
-  if (status) {
-    find.status = status;
+  if (req.query.status) {
+    find.status = req.query.status;
   }
 
   // Tìm kiếm (Search)
@@ -77,47 +76,46 @@ module.exports.deleteItem = async (req, res) => {
 };
 
 
-// [PATCH] /admin/user/change-multi
+// [PATCH] /adim/reviews/change-multi
 module.exports.changeMulti = async (req, res) => {
   const type = req.body.type;
-  const ids = req.body.ids
-    ? req.body.ids.split(",").map((id) => id.trim()).filter(Boolean)
-    : [];
+  const ids = req.body.ids.split(",");
+  // dùng split(", ") để convert nó thành một mảng
 
+  // sử dụng updateMany của mongoose
   switch (type) {
     case "active":
-    case "In Stock":
-      await User.updateMany(
-        { _id: { $in: ids } },
-        { status: "active" }
-      );
-      req.flash(
-        "success",
-        `Cập nhật trạng thái thành công ${ids.length} tài khoản!`
-      );
-      break;
-
-    case "inactive":
-    case "Low Stock":
-      await User.updateMany(
-        { _id: { $in: ids } },
-        { status: "inactive" }
-      );
-      req.flash(
-        "success",
-        `Cập nhật trạng thái thành công ${ids.length} tài khoản!`
-      );
-      break;
-
-    case "delete-all":
-      await User.updateMany(
-        { _id: { $in: ids } },
-        {
-          deleted: true,
-          deletedAt: new Date(),
+      await User.updateMany({ _id: { $in: ids } },{
+        status: "active",
         }
       );
-      req.flash("success", `Đã xóa thành công ${ids.length} tài khoản!`);
+      req.flash(
+        "success",
+        `Cập nhật trạng thái thành công ${ids.length} đánh giá!`
+      );
+      break;
+    case "inactive":
+      await User.updateMany({ _id: { $in: ids } },{
+        status: "inactive", 
+        }
+      );
+      req.flash(
+        "success",
+        `Cập nhật trạng thái thành công ${ids.length} đánh giá!`
+      );
+      break;
+    case "delete-all":
+      await User.updateMany(
+        { _id: ids },
+        {
+          deleted: true,
+          deletedBy: {
+            account_id: res.locals.user.id,
+            deletedAt: new Date(), 
+          }
+        }
+      );
+      req.flash("success", `Đã xóa thành công ${ids.length} đánh giá!`);
       break;
 
     default:

@@ -1,0 +1,99 @@
+extends ../../layouts/default.pug
+
+block main
+  .container.my-5
+    .row.justify-content-center
+      .col-md-8
+        if success
+          //- KẾT QUẢ THÀNH CÔNG
+          .text-center.mb-4
+            div.text-success.display-3.mb-3
+              i.fa-solid.fa-circle-check
+            h2.text-success.fw-bold Thanh toán thành công!
+            p.text-muted #{message}
+
+            if order
+              div.order-code-box.mt-3.p-3.bg-light.border.rounded
+                span Mã đơn hàng: 
+                strong.text-primary.fs-5 #{order.orderCode}
+
+          if order
+            .card.shadow-sm.mb-4
+              .card-header.bg-success.text-white.fw-bold
+                i.fa-solid.fa-receipt.me-2
+                | Chi tiết giao dịch VNPAY
+              .card-body
+                .d-flex.justify-content-between.py-2.border-bottom
+                  span.text-muted Số tiền đã thanh toán:
+                  strong.text-success.fs-5 #{order.totalAmount.toLocaleString('vi-VN')} ₫
+
+                if verifyResult && verifyResult.transactionNo
+                  .d-flex.justify-content-between.py-2.border-bottom
+                    span.text-muted Mã giao dịch VNPAY:
+                    strong #{verifyResult.transactionNo}
+
+                if verifyResult && verifyResult.bankCode
+                  .d-flex.justify-content-between.py-2.border-bottom
+                    span.text-muted Ngân hàng thanh toán:
+                    strong #{verifyResult.bankCode}
+
+                if verifyResult && verifyResult.cardType
+                  .d-flex.justify-content-between.py-2.border-bottom
+                    span.text-muted Loại thẻ / Kênh:
+                    strong #{verifyResult.cardType}
+
+                .d-flex.justify-content-between.py-2.border-bottom
+                  span.text-muted Trạng thái thanh toán:
+                  span.badge.bg-success Đã thanh toán (Paid)
+
+                .d-flex.justify-content-between.py-2
+                  span.text-muted Thời gian thanh toán:
+                  strong #{new Date().toLocaleString('vi-VN')}
+
+          .text-center.mt-4
+            a(href=`/checkout/success/${order._id}`, class="btn btn-success btn-lg px-4 me-2")
+              i.fa-solid.fa-file-invoice.me-2
+              | Xem đơn hàng
+            a(href="/products", class="btn btn-outline-secondary btn-lg px-4")
+              i.fa-solid.fa-bag-shopping.me-2
+              | Tiếp tục mua hàng
+
+        else
+          //- KẾT QUẢ THẤT BẠI
+          .text-center.mb-4
+            div.text-danger.display-3.mb-3
+              i.fa-solid.fa-circle-xmark
+            h2.text-danger.fw-bold Thanh toán không thành công!
+            p.text-muted.fs-5 #{message}
+
+            if order
+              div.order-code-box.mt-3.p-3.bg-light.border.rounded
+                span Mã đơn hàng: 
+                strong.text-dark.fs-5 #{order.orderCode}
+
+          if order
+            .card.border-danger.shadow-sm.mb-4
+              .card-header.bg-danger.text-white.fw-bold
+                i.fa-solid.fa-circle-info.me-2
+                | Trạng thái đơn hàng
+              .card-body
+                .d-flex.justify-content-between.py-2.border-bottom
+                  span.text-muted Tổng tiền cần thanh toán:
+                  strong.fs-5 #{order.totalAmount.toLocaleString('vi-VN')} ₫
+                .d-flex.justify-content-between.py-2.border-bottom
+                  span.text-muted Trạng thái thanh toán:
+                  span.badge.bg-danger Chưa hoàn tất / Thất bại
+                .d-flex.justify-content-between.py-2
+                  span.text-muted Ghi chú:
+                  span.text-muted Đơn hàng của bạn vẫn được lưu trong hệ thống. Bạn có thể bấm "Thử thanh toán lại" để thực hiện lại giao dịch.
+
+          .text-center.mt-4
+            if order
+              a(href=`/checkout/vnpay/pay/${order._id}`, class="btn btn-danger btn-lg px-4 me-2")
+                i.fa-solid.fa-arrow-rotate-right.me-2
+                | Thử thanh toán lại
+            a(href="/tracking-product", class="btn btn-primary btn-lg px-4 me-2")
+              i.fa-solid.fa-truck.me-2
+              | Quản lý đơn hàng
+            a(href="/", class="btn btn-outline-secondary btn-lg px-4")
+              | Về trang chủ

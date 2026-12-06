@@ -1,12 +1,31 @@
-const express = require('express')
+const express = require("express");
 const router = express.Router();
 
-const controller = require("../../controllers/client/checkout.controller")
+const controller = require("../../controllers/client/checkout.controller");
+const validate = require("../../validates/client/order.validate");
 
-router.get('/', controller.index);
+// Trang thanh toán & đặt hàng
+router.get("/", controller.index);
 
-router.post('/order', controller.order);
+// Xử lý tạo đơn hàng
+router.post("/order", validate.order, controller.order);
 
-router.get('/success/:orderId', controller.success);
+// Xử lý kết quả trả về từ VNPAY (User browser redirect)
+router.get("/vnpay/return", controller.vnpayReturn);
+
+// Webhook IPN từ VNPAY (Server-to-Server)
+router.get("/vnpay/vnpay_ipn", controller.vnpayIpn);
+
+// Thanh toán lại cho đơn hàng chưa thanh toán
+router.get("/vnpay/pay/:orderId", controller.retryPayment);
+
+// Trình duyệt kiểm tra định kỳ trạng thái thanh toán VietQR (polling)
+router.get("/vietqr/status/:orderId", controller.vietqrStatus);
+
+// Trang quét mã VietQR chuyển khoản trực tiếp
+router.get("/vietqr/:orderId", controller.vietqr);
+
+// Trang thông báo đặt hàng thành công
+router.get("/success/:orderId", controller.success);
 
 module.exports = router;

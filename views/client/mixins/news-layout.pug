@@ -11,7 +11,8 @@ mixin news-grid-main(news)
         +news-item-main(prioritizedItem)
       else
         if otherItems.length > 0
-          +news-item-main(otherItems[0]) // Hiển thị tin đầu tiên
+          +news-item-main(otherItems[0]) 
+          //- Hiển thị tin đầu tiên
 
     //- CỘT PHẢI: Chứa 4 tin NHỎ
     .col-lg-6
@@ -25,4 +26,22 @@ mixin news-grid(news)
     each item in news
       .col-4.mb-3
         +news-item(item)
-      
+
+mixin news-grid-home(news)
+  .news
+    .col-left
+      if news[0]
+        +news-item-home-large(news[0])
+    .col-right
+      .news-group
+        each item in news.slice(1, 3)
+          +news-item-home-small(item)
+      .news-group
+        each item in news.slice(3, 5)
+          +news-item-home-small(item)
+  .show-more-btn
+    a(href="/news/main")
+      .show-more
+        span Xem Thêm
+        br
+        i.fa-solid.fa-angles-down

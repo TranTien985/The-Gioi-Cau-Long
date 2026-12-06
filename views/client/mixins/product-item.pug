@@ -1,18 +1,75 @@
 mixin product-item(item)
-  .col-4.mb-3 
-    .product-item 
-      a(href=`/products/detail/${item.slug}`)
-        .inner-image 
-          img(
-            src=item.thumbnail,
-            alt=item.title)
-          if item.featured == "1"
-            .inner-featured Nổi bật 
-        .inner-content 
-          h3.inner-title 
-            a(href=`/products/detail/${item.slug}`) #{item.title}
-          .inner-price-new #{item.priceNew.toLocaleString('vi-VN')} ₫
-          .inner-price #{item.price.toLocaleString('vi-VN')} ₫
-          .inner-quantity-sold Đã bán #{item.quantity_sold}
-          if(item.discountPercentage != 0)
-            .inner-discount #{item.discountPercentage} ₫ 
+  .product-card.item
+    .box-product-image
+      a.product-link(href=`/products/detail/${item.slug}`)
+        img.product-image(
+          src=item.thumbnail,
+          alt=item.title,
+          loading="lazy"
+        )
+    
+    .box-text-product
+      a.product-link(href=`/products/detail/${item.slug}`)
+        p.product-name
+          span= item.title
+      
+      .price-section
+        span.sale-price= `${item.priceNew.toLocaleString('vi-VN')} ₫`
+        if item.price > item.priceNew
+          span.original-price= `${item.price.toLocaleString('vi-VN')} ₫`
+      
+      ul.rating-stars
+        //- Làm tròn rating (ví dụ 4.6 -> 5). Nếu không có rating thì mặc định là 0
+        - var rating = Math.round(item.rating || 0)
+        
+        - for (let i = 1; i <= 5; i++)
+          li
+            if (i <= rating)
+              //- Sao vàng (đã đánh giá)
+              img(src="/images/flash-sale/star.png" alt="star")
+            else
+              //- Sao xám (chưa đánh giá) - Thêm class 'star-gray' để chỉnh CSS
+              img(src="/images/flash-sale/star.png" alt="star" class="star-gray")
+      
+    if item.discountPercentage > 0
+        .discount-tag
+          span= `-${item.discountPercentage}%`
+
+mixin list-product-item(item)
+  .product-area
+    .product-grids
+      .product-items
+        .product-images
+          a.product-link(href=`/products/detail/${item.slug}`)
+            img.product-images(
+              src=item.thumbnail,
+              alt=item.title,
+              loading="lazy"
+            )
+        
+        .product-info
+          a.product-link(href=`/products/detail/${item.slug}`)
+            p.product-title
+              span= item.title
+          
+          .product-prices
+            span.current-price= `${item.priceNew.toLocaleString('vi-VN')} ₫`
+            if item.price > item.priceNew
+              span.original-prices= `${item.price.toLocaleString('vi-VN')} ₫`
+          
+          ul.rating-stars
+            //- Làm tròn rating (ví dụ 4.6 -> 5). Nếu không có rating thì mặc định là 0
+            - var rating = Math.round(item.rating || 0)
+            
+            - for (let i = 1; i <= 5; i++)
+              li
+                if (i <= rating)
+                  //- Sao vàng (đã đánh giá)
+                  img(src="/images/flash-sale/star.png" alt="star")
+                else
+                  //- Sao xám (chưa đánh giá) - Thêm class 'star-gray' để chỉnh CSS
+                  img(src="/images/flash-sale/star.png" alt="star" class="star-gray")
+          
+        if item.discountPercentage > 0
+            .discount-tag
+              span= `-${item.discountPercentage}%`

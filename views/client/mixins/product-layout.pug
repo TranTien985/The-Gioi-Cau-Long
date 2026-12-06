@@ -1,7 +1,34 @@
 include product-item.pug
 
+//- Mixin cho product grid
+mixin product-grid-products(products)
+  .product-area
+    .product-grid
+      each item in products
+        +product-item(item)
+
+//- Mixin cho product grid với grouping (nếu cần)
 mixin product-grid(products)
-  .row 
-    each item in products
-      +product-item(item)
-      
+  - const group1 = products.slice(0, 4)
+  - const group2 = products.slice(4, 8)
+  
+  .product-area
+    .product-group.item
+      each item in group1
+        +product-item(item)
+    
+    .product-group.item
+      each item in group2
+        +product-item(item)
+
+mixin product-grid-card(products)
+  .product-area
+    .row.g-3
+      if(products && products.length > 0)
+        each item in products
+          .col-xl-4.col-lg-4.col-md-6.col-6.mb-3
+            +list-product-item(item)
+      else
+        .col-12
+          .alert.alert-warning.text-center Không tìm thấy sản phẩm nào!
+

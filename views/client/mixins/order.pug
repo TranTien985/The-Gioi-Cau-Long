@@ -1,0 +1,121 @@
+mixin order-item(item, index)
+  .card.mb-4.shadow-sm(class=(index % 2 === 0 ? 'border-info' : 'border-secondary'))
+    //- Header: Mã đơn & Trạng thái
+    .card-header.d-flex.justify-content-between.align-items-center.bg-light
+      div
+        strong ##{index + 1} 
+        | - Mã đơn: 
+        strong.text-primary #{item.orderCode || item.code} 
+        span.text-muted.small (| Ngày đặt: #{item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN') : ''})
+      
+      div.d-flex.align-items-center
+        if (item.paymentMethod === 'VNPAY')
+          if (item.paymentStatus === 'Paid')
+            span.badge.bg-success.me-2 VNPAY: Đã thanh toán
+          else if (item.paymentStatus === 'Refund_Pending')
+            span.badge.badge-warning.bg-warning.text-dark.mr-2.me-2 VNPAY: Chờ hoàn tiền
+          else if (item.paymentStatus === 'Refunded')
+            span.badge.badge-info.bg-info.text-white.mr-2.me-2 VNPAY: Đã hoàn tiền
+          else
+            span.badge.bg-warning.text-dark.me-2 VNPAY: Chưa thanh toán
+            if (item.orderStatus !== 'Cancelled')
+              a.btn.btn-sm.btn-danger.me-2(href=`/checkout/vnpay/pay/${item._id}`)
+                i.fa-solid.fa-credit-card.me-1
+                | Thanh toán ngay
+        else if (item.paymentMethod === 'VIETQR')
+          if (item.paymentStatus === 'Paid')
+            span.badge.bg-success.me-2 VietQR: Đã thanh toán
+          else if (item.paymentStatus === 'Refund_Pending')
+            span.badge.badge-warning.bg-warning.text-dark.mr-2.me-2 VietQR: Chờ hoàn tiền
+          else if (item.paymentStatus === 'Refunded')
+            span.badge.badge-info.bg-info.text-white.mr-2.me-2 VietQR: Đã hoàn tiền
+          else
+            span.badge.bg-info.text-dark.me-2 VietQR: Chờ chuyển khoản
+            if (item.orderStatus !== 'Cancelled')
+              a.btn.btn-sm.btn-primary.me-2(href=`/checkout/vietqr/${item._id}`)
+                i.fa-solid.fa-qrcode.me-1
+                | Quét mã QR
+        else
+          span.badge.bg-secondary.me-2 COD: Tiền mặt
+
+        if(item.orderStatus == "Pending")
+          span(class="badge badge-pending") Chờ xác nhận
+        else if(item.orderStatus == "Confirmed")
+          span(class="badge badge-confirmed") Đã xác nhận
+        else if(item.orderStatus == "Shipping")
+          span(class="badge badge-shipping") Đang giao
+        else if(item.orderStatus == "Delivered")
+          span(class="badge badge-delivered") Đã giao
+        else
+          span(class="badge badge-cancelled") Đã hủy
+
+    //- Body: Thông tin & Sản phẩm
+    .card-body
+      .row.mb-3
+        //- Cột trái: Thông tin người nhận
+        .col-md-7
+          h6.text-muted Thông tin giao hàng:
+          if(item.shippingAddress)
+            p.mb-1
+              i.fa-solid.fa-user.me-2
+              | #{item.shippingAddress.fullName}
+            p.mb-1
+              i.fa-solid.fa-phone.me-2
+              | #{item.shippingAddress.phone}
+            p.mb-0
+              i.fa-solid.fa-location-dot.me-2
+              | #{item.shippingAddress.address}
+          else 
+            p.text-muted (Không có thông tin chi tiết người nhận)
+
+        //- Cột phải: Phí ship & Tổng tiền
+        .col-md-5.text-md-end
+          if(item.shippingFee && item.shippingFee > 0)
+            p.mb-1
+              span.text-muted.me-2 Phí vận chuyển:
+              span.fw-bold #{item.shippingFee.toLocaleString()}đ
+          
+          h6.text-muted Tổng giá trị đơn hàng:
+          h4.text-danger.fw-bold #{(item.totalAmount || item.totalPrice || 0).toLocaleString()}đ
+
+          if(item.orderStatus === "Pending" && user && item.user_id == user.id)
+            form.mt-2(
+              action=`/tracking-product/cancel/${item._id}`
+              method="POST"
+              onsubmit="return confirm('Bạn có chắc muốn hủy đơn hàng này?')"
+            )
+              button.btn.btn-sm.btn-outline-danger(type="submit")
+                i.fa-solid.fa-xmark.me-1.mr-1
+                | Hủy đơn hàng
+
+      //- Danh sách sản phẩm
+      if(item.products && item.products.length > 0)
+        hr
+        h6.text-muted Danh sách sản phẩm:
+        .list-group
+          each product in item.products
+            .list-group-item.d-flex.justify-content-between.align-items-center
+              div.d-flex.align-items-center
+                if(product.thumbnail)
+                  img.rounded(src=product.thumbnail style="width: 60px; height: 60px; object-fit: cover; margin-right: 15px")
+                else 
+                  img.rounded(src="https://dummyimage.com/60x60/dee2e6/6c757d.jpg" style="width: 60px; height: 60px; margin-right: 15px")
+                
+                div
+                  h6.mb-0 #{product.title}
+                  small.text-muted Số lượng: #{product.quantity} x #{product.priceNew ? product.priceNew.toLocaleString() : 0}đ
+              
+              div.text-right
+                span.fw-bold.d-block #{product.totalPrice ? product.totalPrice.toLocaleString() : 0}đ
+                if(item.orderStatus == "Delivered" && user && item.user_id == user.id)
+                  if(product.reviewed)
+                    if(product.reviewStatus == "approved")
+                      span.badge.badge-success.mt-2 Đánh giá đã được duyệt
+                    else
+                      span.badge.badge-warning.mt-2 Đánh giá đang chờ duyệt
+                  else
+                    a.btn.btn-sm.btn-outline-primary.mt-2(
+                      href=`/tracking-product/review/${item._id}/${product.product_id}`
+                    ) Đánh giá sản phẩm
+      else
+        .alert.alert-warning.mt-3.mb-0 Chưa có thông tin chi tiết sản phẩm cho đơn hàng này.

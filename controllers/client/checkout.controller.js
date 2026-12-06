@@ -1,111 +1,795 @@
-const Cart = require("../../models/cart.model")
-const Product = require("../../models/product.model")
-const Order= require("../../models/order.model")
-const productsHelper = require("../../helpers/products")
+const crypto = require("crypto");
+const Cart = require("../../models/cart.model");
+const Product = require("../../models/product.model");
+const Order = require("../../models/orders.model");
+const Transaction = require("../../models/transaction.model");
+
+const productsHelper = require("../../helpers/products");
+const generateHelper = require("../../helpers/generate");
+const vnpayHelper = require("../../helpers/vnpay");
+const vietqrConfig = require("../../config/vietqr");
 
 // [GET] /checkout
 module.exports.index = async (req, res) => {
   const cartId = req.cookies.cartId;
-  
+
   const cart = await Cart.findOne({
-    _id: cartId
+    _id: cartId,
   });
-  
-  if(cart.products.length > 0){
-    for (const item of cart.products) {
-      const productId = item.product_id
-      const productInfo = await Product.findOne({
-        _id: productId,
-        deleted: false 
-      }).select("title thumbnail slug price discountPercentage");
 
+  if (!cart || cart.products.length === 0) {
+    req.flash("error", "Giỏ hàng của bạn đang trống!");
+    return res.redirect("/cart");
+  }
+
+  for (const item of cart.products) {
+    const productId = item.product_id;
+    const productInfo = await Product.findOne({
+      _id: productId,
+      deleted: false,
+    }).select("title thumbnail slug price discountPercentage stock");
+
+    if (productInfo) {
       productInfo.priceNew = productsHelper.priceNewProduct(productInfo);
-
-      item.productInfo = productInfo; // thêm thuộc tính productInfo để trỏ vào lấy dữ liệu của product
-
-      item.totalPrice = parseInt((productInfo.priceNew * item.quantity).toFixed(0));
+      item.productInfo = productInfo;
+      item.totalPrice = parseInt(
+        (productInfo.priceNew * item.quantity).toFixed(0)
+      );
+    } else {
+      item.totalPrice = 0;
     }
   }
 
-  cart.totalPrice = cart.products.reduce((sum, item) => sum + item.totalPrice, 0);
+  cart.totalPrice = cart.products.reduce(
+    (sum, item) => sum + (item.totalPrice || 0),
+    0
+  );
 
   res.render("client/pages/checkout/index", {
-    pageTitle: "Đặt hàng",
+    pageTitle: "Đặt hàng & Thanh toán",
     cartDetail: cart,
   });
 };
 
-// [GET] /checkout/order
+// [POST] /checkout/order
 module.exports.order = async (req, res) => {
   const cartId = req.cookies.cartId;
-  const userInfo = req.body
+  const userInfo = req.body;
+  const user = res.locals.user;
 
-  const cart = await Cart.findOne({
-    _id: cartId
-  });
+  // 1. Pre-Condition: Yêu cầu đăng nhập theo Use Case 15.1
+  if (!user) {
+    req.flash("error", "Vui lòng đăng nhập tài khoản để tiến hành đặt hàng!");
+    return res.redirect("/user/login");
+  }
 
-  const product = []
+  const cart = await Cart.findOne({ _id: cartId });
+  if (!cart || cart.products.length === 0) {
+    req.flash("error", "Giỏ hàng của bạn đang trống!");
+    return res.redirect("/cart");
+  }
+
+  // 2. Pre-Condition: Kiểm tra tồn kho của tất cả sản phẩm trong giỏ hàng
+  for (const item of cart.products) {
+    const product = await Product.findOne({
+      _id: item.product_id,
+      deleted: false,
+    });
+
+    if (!product) {
+      req.flash(
+        "error",
+        "Có sản phẩm trong giỏ hàng không tồn tại hoặc đã ngừng kinh doanh!"
+      );
+      return res.redirect("/cart");
+    }
+
+    const currentStock = Number(product.stock) || 0;
+    if (currentStock < item.quantity) {
+      req.flash(
+        "error",
+        `Sản phẩm "${product.title}" chỉ còn ${currentStock} cái trong kho, không đủ số lượng bạn đặt!`
+      );
+      return res.redirect("/cart");
+    }
+  }
+
+  // 3. Thực hiện giữ hàng (Stock Reservation) bằng Atomic Update để tránh Race Condition
+  const reservedItems = [];
+  let reservationFailed = false;
+  let failedProductName = "";
 
   for (const item of cart.products) {
-    const objectProduct = {
+    const updateResult = await Product.updateOne(
+      {
+        _id: item.product_id,
+        stock: { $gte: item.quantity },
+        deleted: false,
+      },
+      {
+        $inc: {
+          stock: -item.quantity,
+        },
+      }
+    );
+
+    if (updateResult.modifiedCount === 0) {
+      reservationFailed = true;
+      const p = await Product.findOne({ _id: item.product_id });
+      failedProductName = p ? p.title : "Sản phẩm";
+      break;
+    }
+
+    reservedItems.push({
       product_id: item.product_id,
-      price: 0,
-      discountPercentage: 0,
       quantity: item.quantity,
-    };
+    });
+  }
 
+  // Nếu một sản phẩm bị hết hàng trong lúc đặt, hoàn tác (Rollback) lại các sản phẩm đã trừ kho trước đó
+  if (reservationFailed) {
+    for (const reserved of reservedItems) {
+      await Product.updateOne(
+        { _id: reserved.product_id },
+        {
+          $inc: {
+            stock: reserved.quantity,
+          },
+        }
+      );
+    }
+    req.flash(
+      "error",
+      `Sản phẩm "${failedProductName}" vừa hết hàng hoặc không đủ tồn kho. Vui lòng thử lại!`
+    );
+    return res.redirect("/cart");
+  }
+
+  // 4. Tính toán giá sản phẩm Server-side & Snapshot giá
+  const products = [];
+  let totalOrderPrice = 0;
+
+  for (const item of cart.products) {
     const productInfo = await Product.findOne({
-      _id: item.product_id 
-    }).select("price discountPercentage");
+      _id: item.product_id,
+    }).select("price discountPercentage title thumbnail slug");
 
-    objectProduct.price = productInfo.price
-    objectProduct.discountPercentage = productInfo.discountPercentage
+    if (productInfo) {
+      const priceNew = productsHelper.priceNewProduct(productInfo);
+      products.push({
+        product_id: item.product_id,
+        title: productInfo.title,
+        thumbnail: productInfo.thumbnail,
+        slug: productInfo.slug,
+        price: priceNew,
+        discountPercentage: productInfo.discountPercentage || 0,
+        quantity: item.quantity,
+      });
 
-    product.push(objectProduct);
+      totalOrderPrice += priceNew * item.quantity;
+    }
   }
 
-  const orderInfo = {
-    cart_id: cartId,
-    userInfo: userInfo,
-    products: product,
+  // Tính phí vận chuyển (Miễn phí từ 500k)
+  let shippingFee = 30000;
+  if (totalOrderPrice >= 500000) {
+    shippingFee = 0;
+  }
+  const totalAmount = totalOrderPrice + shippingFee;
+
+  const fullAddress = `${userInfo.address}, ${userInfo.wardName || ""}, ${
+    userInfo.provinceName || ""
+  }`;
+  const countOrders = await Order.countDocuments();
+
+  let paymentMethod = "COD";
+  if (userInfo.paymentMethod === "VNPAY") {
+    paymentMethod = "VNPAY";
+  } else if (userInfo.paymentMethod === "VIETQR") {
+    paymentMethod = "VIETQR";
   }
 
-  const order = new Order(orderInfo);
-  order.save();
+  // 5. Tạo đơn hàng với trạng thái Pending & Unpaid
+  const orderData = {
+    user_id: user.id,
+    orderCode: generateHelper.generateRandomString(8).toUpperCase(),
+    shippingAddress: {
+      fullName: userInfo.fullName,
+      phone: userInfo.phone,
+      address: fullAddress,
+      note: userInfo.note || "",
+    },
+    products: products,
+    totalPrice: totalOrderPrice,
+    shippingFee: shippingFee,
+    totalAmount: totalAmount,
+    orderStatus: "Pending",
+    paymentMethod: paymentMethod,
+    paymentStatus: "Unpaid",
+    position: countOrders + 1,
+  };
 
-  // sau khi đã thanh toán thì reset sản phẩm trong giỏ hàng
-  await Cart.updateOne({
-    _id: cartId,
-  },{
-    products: []
+  const order = new Order(orderData);
+  await order.save();
+
+  // 6. Xóa các sản phẩm đã đặt khỏi giỏ hàng
+  await Cart.updateOne(
+    { _id: cartId },
+    {
+      products: [],
+    }
+  );
+
+  // 7. Xử lý theo phương thức thanh toán
+  if (paymentMethod === "VNPAY") {
+    // Nếu chọn VNPAY-QR: bankCode = "VNPAYQR" (VNPAY sẽ nhảy thẳng vào màn hình mã QR)
+    // Nếu chọn Thẻ ATM: bankCode = "VNBANK"
+    const bankCode = userInfo.vnpayMethod || userInfo.bankCode || "VNPAYQR";
+
+    const { vnpUrl, txnRef } = vnpayHelper.createPaymentUrl(req, {
+      order: order,
+      bankCode: bankCode,
+    });
+
+    const transaction = new Transaction({
+      order_id: order._id,
+      orderCode: order.orderCode,
+      user_id: user.id,
+      paymentMethod: "VNPAY",
+      amount: order.totalAmount,
+      txnRef: txnRef,
+      bankCode: bankCode,
+      transactionStatus: "Pending",
+    });
+    await transaction.save();
+
+    // Chuyển hướng người dùng sang cổng VNPAY
+    return res.redirect(vnpUrl);
+  }
+
+  if (paymentMethod === "VIETQR") {
+    // Chuyển hướng sang trang quét mã VietQR ngân hàng trực tiếp
+    return res.redirect(`/checkout/vietqr/${order._id}`);
+  }
+
+  // Với phương thức COD
+  req.flash("success", "Đặt hàng thành công!");
+  res.redirect(`/checkout/success/${order.id}`);
+};
+
+// [GET] /checkout/vnpay/return
+// Cổng VNPAY redirect người dùng về URL này sau khi thực hiện thanh toán
+module.exports.vnpayReturn = async (req, res) => {
+  try {
+    const verifyResult = vnpayHelper.verifyReturnUrl(req.query);
+
+    if (!verifyResult.isVerified) {
+      req.flash("error", "Chữ ký số không hợp lệ! Dữ liệu giao dịch có thể đã bị can thiệp.");
+      return res.render("client/pages/checkout/payment-result", {
+        pageTitle: "Kết quả thanh toán",
+        success: false,
+        message: "Chữ ký bảo mật không khớp. Giao dịch không được xác nhận.",
+      });
+    }
+
+    const txnRef = verifyResult.txnRef;
+    const responseCode = verifyResult.responseCode;
+
+    // Tìm transaction tương ứng
+    const transaction = await Transaction.findOne({ txnRef: txnRef });
+    let order = null;
+
+    if (transaction) {
+      order = await Order.findOne({ _id: transaction.order_id });
+    } else {
+      // Fallback tìm theo orderCode trích từ txnRef (dạng ORDERCODE_HHMMSS)
+      const orderCode = txnRef.split("_")[0];
+      order = await Order.findOne({ orderCode: orderCode });
+    }
+
+    if (!order) {
+      return res.render("client/pages/checkout/payment-result", {
+        pageTitle: "Kết quả thanh toán",
+        success: false,
+        message: "Không tìm thấy thông tin đơn hàng tương ứng với giao dịch.",
+      });
+    }
+
+    // Kiểm tra số tiền thanh toán khớp với tổng tiền đơn hàng
+    const vnpAmount = parseInt(req.query.vnp_Amount, 10) / 100;
+    if (order.totalAmount !== vnpAmount) {
+      return res.render("client/pages/checkout/payment-result", {
+        pageTitle: "Kết quả thanh toán",
+        success: false,
+        order: order,
+        verifyResult: verifyResult,
+        message: "Số tiền thanh toán không hợp lệ hoặc không khớp với đơn hàng.",
+      });
+    }
+
+    // Phản hồi '00' nghĩa là giao dịch thành công tại VNPAY
+    if (responseCode === "00") {
+      // Idempotency: nếu đơn hàng đã thanh toán trước đó (IPN hoặc refresh), giữ nguyên paidAt
+      if (order.paymentStatus === "Paid") {
+        return res.render("client/pages/checkout/payment-result", {
+          pageTitle: "Thanh toán thành công",
+          success: true,
+          order: order,
+          verifyResult: verifyResult,
+          message: "Thanh toán đơn hàng qua VNPAY thành công!",
+        });
+      }
+
+      if (transaction) {
+        transaction.bankCode = verifyResult.bankCode;
+        transaction.transactionNo = verifyResult.transactionNo;
+        transaction.cardType = verifyResult.cardType;
+        transaction.payDate = verifyResult.payDate;
+        transaction.responseCode = responseCode;
+        transaction.rawResponse = req.query;
+        transaction.transactionStatus = "Success";
+        await transaction.save();
+      }
+
+      order.paymentStatus = "Paid";
+      order.paidAt = new Date();
+      order.transactionNo = verifyResult.transactionNo;
+      order.bankCode = verifyResult.bankCode;
+      await order.save();
+
+      return res.render("client/pages/checkout/payment-result", {
+        pageTitle: "Thanh toán thành công",
+        success: true,
+        order: order,
+        verifyResult: verifyResult,
+        message: "Thanh toán đơn hàng qua VNPAY thành công!",
+      });
+    } else {
+      // Giao dịch thất bại hoặc bị hủy
+      if (transaction && transaction.transactionStatus !== "Success") {
+        transaction.bankCode = verifyResult.bankCode;
+        transaction.transactionNo = verifyResult.transactionNo;
+        transaction.cardType = verifyResult.cardType;
+        transaction.payDate = verifyResult.payDate;
+        transaction.responseCode = responseCode;
+        transaction.rawResponse = req.query;
+        transaction.transactionStatus = "Failed";
+        await transaction.save();
+      }
+
+      if (order.paymentStatus !== "Paid") {
+        order.paymentStatus = "Failed";
+        await order.save();
+      }
+
+      let errorMessage = "Giao dịch không thành công hoặc đã bị hủy.";
+      if (responseCode === "24") {
+        errorMessage = "Bạn đã hủy giao dịch thanh toán trên cổng VNPAY.";
+      } else if (responseCode === "51") {
+        errorMessage = "Tài khoản của bạn không đủ số dư để thực hiện giao dịch.";
+      } else if (responseCode === "11") {
+        errorMessage = "Đã hết thời gian chờ thanh toán. Vui lòng thử lại.";
+      }
+
+      return res.render("client/pages/checkout/payment-result", {
+        pageTitle: "Thanh toán không thành công",
+        success: false,
+        order: order,
+        verifyResult: verifyResult,
+        message: errorMessage,
+      });
+    }
+  } catch (error) {
+    console.error("Lỗi xử lý vnpayReturn:", error);
+    return res.render("client/pages/checkout/payment-result", {
+      pageTitle: "Lỗi thanh toán",
+      success: false,
+      message: "Có lỗi xảy ra trong quá trình xử lý kết quả thanh toán.",
+    });
+  }
+};
+
+// [GET] /checkout/vnpay/vnpay_ipn
+// Webhook server-to-server do máy chủ VNPAY tự động gọi ngầm để đảm bảo dữ liệu
+module.exports.vnpayIpn = async (req, res) => {
+  try {
+    const verifyResult = vnpayHelper.verifyReturnUrl(req.query);
+
+    if (!verifyResult.isVerified) {
+      return res.status(200).json({ RspCode: "97", Message: "Checksum failed" });
+    }
+
+    const txnRef = verifyResult.txnRef;
+    const responseCode = verifyResult.responseCode;
+    const transaction = await Transaction.findOne({ txnRef: txnRef });
+
+    if (!transaction) {
+      return res.status(200).json({ RspCode: "01", Message: "Order not found" });
+    }
+
+    const order = await Order.findOne({ _id: transaction.order_id });
+    if (!order) {
+      return res.status(200).json({ RspCode: "01", Message: "Order not found" });
+    }
+
+    // Kiểm tra số tiền
+    const vnpAmount = parseInt(req.query.vnp_Amount, 10) / 100;
+    if (order.totalAmount !== vnpAmount) {
+      return res.status(200).json({ RspCode: "04", Message: "Invalid amount" });
+    }
+
+    // Idempotency: Kiểm tra trạng thái đơn đã xác nhận trước đó chưa
+    if (order.paymentStatus === "Paid") {
+      return res.status(200).json({
+        RspCode: "02",
+        Message: "Order already confirmed",
+      });
+    }
+
+    if (responseCode === "00") {
+      order.paymentStatus = "Paid";
+      order.paidAt = new Date();
+      order.transactionNo = verifyResult.transactionNo;
+      order.bankCode = verifyResult.bankCode;
+      await order.save();
+
+      transaction.transactionStatus = "Success";
+      transaction.responseCode = responseCode;
+      transaction.rawResponse = req.query;
+      await transaction.save();
+    } else {
+      if (order.paymentStatus !== "Paid") {
+        order.paymentStatus = "Failed";
+        await order.save();
+      }
+
+      transaction.transactionStatus = "Failed";
+      transaction.responseCode = responseCode;
+      transaction.rawResponse = req.query;
+      await transaction.save();
+    }
+
+    return res.status(200).json({ RspCode: "00", Message: "Confirm Success" });
+  } catch (error) {
+    console.error("Lỗi IPN VNPAY:", error);
+    return res.status(200).json({ RspCode: "99", Message: "Unknown error" });
+  }
+};
+
+/**
+ * Tải đơn hàng và xác thực quyền sở hữu để chống IDOR
+ */
+async function loadAuthorizedOrder(
+  req,
+  res,
+  orderId,
+  notFoundRedirect = "/",
+  notFoundMessage = "Không tìm thấy thông tin đơn hàng!"
+) {
+  const user = res.locals.user;
+  if (!user) {
+    req.flash("error", "Vui lòng đăng nhập tài khoản để truy cập đơn hàng!");
+    res.redirect("/user/login");
+    return null;
+  }
+
+  const order = await Order.findOne({
+    _id: orderId,
+    deleted: false,
   });
 
-  res.redirect(`/checkout/success/${order.id}`);
+  if (!order) {
+    req.flash("error", notFoundMessage);
+    res.redirect(notFoundRedirect);
+    return null;
+  }
+
+  if (order.user_id !== user.id) {
+    req.flash("error", "Bạn không có quyền truy cập đơn hàng này!");
+    res.redirect("/tracking-product");
+    return null;
+  }
+
+  return order;
 }
+
+// [GET] /checkout/vnpay/pay/:orderId
+// Cho phép người dùng thử thanh toán lại khi lần trước bị thất bại hoặc hủy
+module.exports.retryPayment = async (req, res) => {
+  try {
+    const order = await loadAuthorizedOrder(
+      req,
+      res,
+      req.params.orderId,
+      "/tracking-product",
+      "Đơn hàng không tồn tại!"
+    );
+    if (!order) return;
+
+    if (order.orderStatus === "Cancelled") {
+      req.flash("error", "Đơn hàng này đã bị hủy, không thể thanh toán!");
+      return res.redirect("/tracking-product");
+    }
+
+    if (order.paymentStatus === "Paid") {
+      req.flash("info", "Đơn hàng này đã được thanh toán thành công trước đó!");
+      return res.redirect(`/checkout/success/${order._id}`);
+    }
+
+    // Tạo link VNPAY mới
+    const { vnpUrl, txnRef } = vnpayHelper.createPaymentUrl(req, {
+      order: order,
+    });
+
+    const transaction = new Transaction({
+      order_id: order._id,
+      orderCode: order.orderCode,
+      user_id: res.locals.user.id,
+      paymentMethod: "VNPAY",
+      amount: order.totalAmount,
+      txnRef: txnRef,
+      transactionStatus: "Pending",
+    });
+    await transaction.save();
+
+    res.redirect(vnpUrl);
+  } catch (error) {
+    console.error("Lỗi retryPayment:", error);
+    req.flash("error", "Có lỗi xảy ra khi tạo giao dịch thanh toán!");
+    res.redirect("/tracking-product");
+  }
+};
 
 // [GET] /checkout/success/:orderId
 module.exports.success = async (req, res) => {
-  const order = await Order.findOne({
-    _id: req.params.orderId
-  });
+  try {
+    const order = await loadAuthorizedOrder(req, res, req.params.orderId, "/");
+    if (!order) return;
 
-  for (const product of order.products) {
-    const productInfo = await Product.findOne({
-      _id: product.product_id
-    }).select("title thumbnail");
+    for (const product of order.products) {
+      let productInfo = null;
+      if (!product.title) {
+        productInfo = await Product.findOne({
+          _id: product.product_id,
+        }).select("title thumbnail slug");
+      }
 
-    product.productInfo = productInfo;
+      product.productInfo = product.title
+        ? {
+            title: product.title,
+            thumbnail: product.thumbnail || "",
+            slug: product.slug || "",
+          }
+        : productInfo;
+      product.priceNew = product.price;
+      product.totalPrice = parseInt(
+        (product.priceNew * product.quantity).toFixed(0)
+      );
+    }
 
-    product.priceNew = productsHelper.priceNewProduct((product));
+    res.render("client/pages/checkout/success", {
+      pageTitle: "Đặt hàng thành công",
+      order: order,
+    });
+  } catch (error) {
+    console.error("Lỗi trang checkout success:", error);
+    req.flash("error", "Không tìm thấy thông tin đơn hàng!");
+    res.redirect("/");
+  }
+};
 
-    product.totalPrice = parseInt((product.priceNew * product.quantity).toFixed(0));
+// [GET] /checkout/vietqr/:orderId
+// Hiển thị mã VietQR chuyển khoản ngân hàng trực tiếp
+module.exports.vietqr = async (req, res) => {
+  try {
+    const order = await loadAuthorizedOrder(req, res, req.params.orderId, "/");
+    if (!order) return;
+
+    if (order.paymentMethod !== "VIETQR") {
+      return res.redirect(`/checkout/success/${order._id}`);
+    }
+
+    if (order.paymentStatus === "Paid") {
+      req.flash("success", "Đơn hàng đã được thanh toán thành công!");
+      return res.redirect(`/checkout/success/${order._id}`);
+    }
+
+    if (order.orderStatus === "Cancelled") {
+      req.flash("error", "Đơn hàng này đã bị hủy, không thể thanh toán!");
+      return res.redirect("/tracking-product");
+    }
+
+    const qrUrl = `https://img.vietqr.io/image/${vietqrConfig.bankId}-${vietqrConfig.accountNo}-${vietqrConfig.template}.png?amount=${order.totalAmount}&addInfo=${order.orderCode}&accountName=${encodeURIComponent(vietqrConfig.accountName)}`;
+
+    // Tính thời điểm hết hạn theo thời gian tạo đơn (F5 không bị reset bộ đếm)
+    const createdAt = order.createdAt ? new Date(order.createdAt) : new Date();
+    const expiresAt = new Date(
+      createdAt.getTime() + vietqrConfig.expireMinutes * 60 * 1000
+    );
+
+    res.render("client/pages/checkout/vietqr", {
+      pageTitle: "Quét mã VietQR chuyển khoản",
+      order: order,
+      qrUrl: qrUrl,
+      vietqrInfo: vietqrConfig,
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (error) {
+    console.error("Lỗi trang VietQR:", error);
+    req.flash("error", "Có lỗi xảy ra khi tạo mã QR thanh toán!");
+    res.redirect("/");
+  }
+};
+
+// [GET] /checkout/vietqr/status/:orderId
+// Trình duyệt của khách gọi định kỳ (polling) để biết đơn đã nhận được tiền chưa
+module.exports.vietqrStatus = async (req, res) => {
+  try {
+    const user = res.locals.user;
+    if (!user) {
+      return res.status(401).json({ code: 401, message: "Unauthorized" });
+    }
+
+    const order = await Order.findOne({
+      _id: req.params.orderId,
+      deleted: false,
+      user_id: user.id,
+    }).select("paymentStatus orderStatus paidAt");
+
+    if (!order) {
+      return res.status(404).json({ code: 404, message: "Order not found" });
+    }
+
+    return res.json({
+      code: 200,
+      paymentStatus: order.paymentStatus,
+      orderStatus: order.orderStatus,
+      paid: order.paymentStatus === "Paid",
+    });
+  } catch (error) {
+    return res.status(400).json({ code: 400, message: "Invalid order" });
+  }
+};
+
+/**
+ * Tìm đơn hàng VietQR khớp với nội dung chuyển khoản.
+ * Ngân hàng thường chèn thêm tiền tố/hậu tố (VD: "MBVCB.123456.WH667AM3.CT tu ...")
+ * hoặc xóa khoảng trắng, nên ta so khớp theo nhiều cách.
+ */
+async function findVietqrOrderByContent(content) {
+  const upper = String(content || "").toUpperCase();
+  if (!upper) return null;
+
+  // Cách 1: tách theo ký tự không phải chữ/số và tìm đúng orderCode
+  const tokens = [...new Set(upper.split(/[^A-Z0-9]+/).filter((t) => t.length >= 6))];
+  if (tokens.length > 0) {
+    const order = await Order.findOne({
+      orderCode: { $in: tokens },
+      paymentMethod: "VIETQR",
+      deleted: false,
+    });
+    if (order) return order;
   }
 
-  order.totalPrice = order.products.reduce((sum, item) => sum + item.totalPrice, 0);
-  
+  // Cách 2: nội dung bị dính liền (VD: "WH667AM3CHUYENTIEN") -> quét các đơn VietQR chưa thanh toán gần đây
+  const normalized = upper.replace(/[^A-Z0-9]/g, "");
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const candidates = await Order.find({
+    paymentMethod: "VIETQR",
+    paymentStatus: { $in: ["Unpaid", "Failed", "Expired"] },
+    deleted: false,
+    createdAt: { $gte: since },
+  }).select("orderCode");
 
-  res.render("client/pages/checkout/success", {
-    pageTitle: "Đặt hàng thành công",
-    order: order
-  });
+  const matched = candidates.find(
+    (o) => o.orderCode && normalized.includes(o.orderCode.toUpperCase())
+  );
+  return matched ? Order.findById(matched._id) : null;
 }
+
+// [POST] /webhook/sepay
+// Webhook server-to-server từ SePay: được gọi mỗi khi tài khoản ngân hàng có biến động số dư
+module.exports.sepayWebhook = async (req, res) => {
+  try {
+    // 1. Xác thực API Key (bắt buộc cấu hình, tránh kẻ xấu gọi giả mạo để "tự thanh toán")
+    const expectedKey = vietqrConfig.webhookApiKey;
+    if (!expectedKey) {
+      console.error("[SePay] Chưa cấu hình SEPAY_WEBHOOK_API_KEY trong .env");
+      return res.status(503).json({ success: false, message: "Webhook not configured" });
+    }
+
+    const authHeader = String(req.get("Authorization") || "");
+    const providedKey = authHeader.replace(/^Apikey\s+/i, "").trim();
+    const a = Buffer.from(providedKey);
+    const b = Buffer.from(expectedKey);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+
+    const data = req.body || {};
+
+    // 2. Chỉ xử lý giao dịch tiền VÀO
+    if (data.transferType !== "in") {
+      return res.status(200).json({ success: true, message: "Ignored (not incoming)" });
+    }
+
+    const sepayId = data.id != null ? String(data.id) : "";
+    const amount = Number(data.transferAmount) || 0;
+    if (!sepayId || amount <= 0) {
+      return res.status(200).json({ success: true, message: "Ignored (invalid payload)" });
+    }
+
+    // 3. Idempotency: SePay có thể gửi lại cùng 1 giao dịch nhiều lần
+    const txnRef = `SEPAY_${sepayId}`;
+    const existed = await Transaction.findOne({ txnRef });
+    if (existed) {
+      return res.status(200).json({ success: true, message: "Already processed" });
+    }
+
+    // 4. Tìm đơn hàng theo nội dung chuyển khoản
+    const order = await findVietqrOrderByContent(`${data.content || ""} ${data.code || ""}`);
+    if (!order) {
+      console.warn(`[SePay] Không khớp đơn hàng nào. id=${sepayId} content="${data.content}"`);
+      return res.status(200).json({ success: true, message: "No matching order" });
+    }
+
+    let transactionStatus = "Failed";
+    let note = "";
+
+    if (order.paymentStatus === "Paid") {
+      note = "Đơn đã thanh toán trước đó (chuyển trùng)";
+    } else if (amount < order.totalAmount) {
+      note = `Chuyển thiếu tiền: nhận ${amount}, cần ${order.totalAmount}`;
+    } else if (order.orderStatus === "Cancelled") {
+      // Khách vẫn chuyển tiền cho đơn đã hủy -> cần hoàn tiền
+      transactionStatus = "Success";
+      note = "Đơn đã hủy nhưng khách vẫn chuyển tiền -> chờ hoàn tiền";
+      await Order.updateOne(
+        { _id: order._id, paymentStatus: { $nin: ["Paid", "Refund_Pending", "Refunded"] } },
+        {
+          paymentStatus: "Refund_Pending",
+          paidAt: new Date(),
+          transactionNo: data.referenceCode || sepayId,
+          bankCode: data.gateway || "",
+        }
+      );
+    } else {
+      // Đủ tiền -> xác nhận đã thanh toán (atomic, tránh xử lý 2 lần)
+      const result = await Order.updateOne(
+        { _id: order._id, paymentStatus: { $nin: ["Paid", "Refund_Pending", "Refunded"] } },
+        {
+          paymentStatus: "Paid",
+          paidAt: new Date(),
+          transactionNo: data.referenceCode || sepayId,
+          bankCode: data.gateway || "",
+        }
+      );
+      transactionStatus = result.modifiedCount > 0 ? "Success" : "Failed";
+      note = amount > order.totalAmount ? `Chuyển dư ${amount - order.totalAmount}đ` : "";
+    }
+
+    await Transaction.create({
+      order_id: order._id,
+      orderCode: order.orderCode,
+      user_id: order.user_id,
+      paymentMethod: "VIETQR",
+      amount: amount,
+      txnRef: txnRef,
+      bankCode: data.gateway || "",
+      transactionNo: data.referenceCode || "",
+      orderInfo: data.content || "",
+      payDate: data.transactionDate || "",
+      responseCode: note,
+      transactionStatus: transactionStatus,
+      rawResponse: data,
+    });
+
+    if (note) console.warn(`[SePay] Đơn ${order.orderCode}: ${note}`);
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("[SePay] Lỗi xử lý webhook:", error);
+    // Trả 500 để SePay tự động gửi lại
+    return res.status(500).json({ success: false, message: "Internal error" });
+  }
+};

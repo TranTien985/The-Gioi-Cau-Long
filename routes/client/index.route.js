@@ -11,10 +11,14 @@ const cartRouter = require("./cart.route");
 const checkoutRouter = require("./checkout.route");
 const userRouter = require("./user.route");
 const newsRouter = require("./news.route");
+const storeRouter = require("./store.route");
+const trackingProductRouter = require("./tracking-product.route");
+const policyRouter = require("./policy.route");
 
 module.exports = (app) => {
   // khi bất kì vào trang nào thì nó đều đi qua cái thằng này
   app.use(categoryMiddlewares.category)
+  app.use(categoryMiddlewares.productCategoryFilter)
   app.use(cartMiddlewares.cartId)
   app.use(userMiddlewares.infoUser)
   app.use(settingMiddlewares.settingGeneral)
@@ -33,4 +37,10 @@ module.exports = (app) => {
   app.use("/user",  userRouter);
 
   app.use("/news",  newsRouter);
+
+  app.use("/store",  storeRouter);
+
+  app.use("/tracking-product",  trackingProductRouter);
+
+  app.use("/policy",  policyRouter);
 };

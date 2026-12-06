@@ -95,17 +95,33 @@ module.exports.changeMulti = async (req, res) => {
       );
       break;
     case "delete-all":
-      await NewsCategory.updateMany(
-        { _id: ids },
-        {
-          deleted: true,
-          deletedBy: {
-            account_id: res.locals.user.id,
-            deletedAt: new Date(), 
-          }
-        }
+      const categoryIdsContainingNews = await News.distinct(
+        "news_category_id",
+        { news_category_id: { $in: ids } }
       );
-      req.flash("success", `Đã xóa thành công ${ids.length} danh mục!`);
+      const protectedCategoryIds = new Set(categoryIdsContainingNews);
+      const deletableIds = ids.filter(id => !protectedCategoryIds.has(id));
+
+      if (deletableIds.length > 0) {
+        await NewsCategory.updateMany(
+          { _id: { $in: deletableIds } },
+          {
+            deleted: true,
+            deletedBy: {
+              account_id: res.locals.user.id,
+              deletedAt: new Date(),
+            }
+          }
+        );
+        req.flash("success", `Đã xóa thành công ${deletableIds.length} danh mục!`);
+      }
+
+      if (protectedCategoryIds.size > 0) {
+        req.flash(
+          "error",
+          `${protectedCategoryIds.size} danh mục không thể xóa vì vẫn có bài viết thuộc danh mục.`
+        );
+      }
       break;
     case "change-position":
       // vì các giá trị của position khác nhau nên ta sẽ phải sử dụng forof
@@ -137,6 +153,16 @@ module.exports.changeMulti = async (req, res) => {
 // [DELETE] /admin/news-category/deleteItem/:id
 module.exports.deleteItem = async (req, res) => {
   const id = req.params.id;
+
+  const newsExists = await News.exists({
+    news_category_id: id
+  });
+
+  if (newsExists) {
+    req.flash("error", "Danh mục tin tức không thể xóa vì vẫn có bài viết thuộc danh mục này.");
+    res.redirect(req.get("Referer") || "/");
+    return;
+  }
 
   // await ProductCategory.deleteOne({_id: id}) dùng để xóa vĩnh viễn
 

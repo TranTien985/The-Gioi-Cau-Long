@@ -1,0 +1,333 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+  background-color: #f5f5f5;
+  color: #333;
+  line-height: 1.6;
+}
+
+/* Tiêu đề Trang */
+.page-header {
+  padding: 15px 0;
+  margin-bottom: 20px;
+}
+
+.page-header .breadcrumb-title {
+  font-size: 30px;
+  color: #666;
+}
+
+.page-header .breadcrumb-title a {
+  color: #666;
+  text-decoration: none;
+}
+
+.page-header .breadcrumb-title a:hover {
+  color: #000;
+}
+
+.page-header .breadcrumb-title .separator {
+  margin: 0 8px;
+  color: #ccc;
+  font-weight: 300;
+}
+
+/* Tiêu đề trang hiện tại (màu đen đậm hơn) */
+.page-header .breadcrumb-title .current-page {
+  color: #000;
+  font-weight: 600;
+}
+/*end Tiêu đề Trang */
+
+/* Sidebar danh mục */
+.filter-box {
+  margin-bottom: 20px;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+/* Header của từng khối lọc (Ví dụ: Danh mục sản phẩm, Giá bán, Thương hiệu) */
+.filter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 15px;
+  cursor: pointer;
+  background: linear-gradient(to bottom, #ffe342, #000);
+  color: #fff; /* Chữ màu trắng */
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+.filter-header h3.filter-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.filter-toggle {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1;
+}
+
+.filter-content {
+  padding: 10px 15px;
+  background-color: #fff;
+  border: 1px solid #eee;
+  border-top: none;
+  max-height: 300px; /* Giới hạn chiều cao */
+  overflow-y: auto; /* Thêm thanh cuộn khi cần */
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.filter-content ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.filter-content ul li {
+  margin-bottom: 8px;
+}
+
+.filter-content label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 14px;
+  color: #333;
+  transition: color 0.2s;
+}
+
+.filter-content label:hover {
+  color: #a38e13; /* Màu cam khi hover */
+}
+
+/* Tùy chỉnh input checkbox (có thể ẩn input gốc và tạo checkbox tùy chỉnh) */
+.filter-content input[type="checkbox"] {
+  /* Tùy chỉnh kích thước và lề */
+  appearance: none; /* Ẩn checkbox mặc định */
+  width: 16px;
+  height: 16px;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  margin-right: 8px;
+  cursor: pointer;
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0; /* Không cho checkbox bị co lại */
+}
+
+/* Tạo dấu tích (check mark) khi checkbox được chọn */
+.filter-content input[type="checkbox"]:checked {
+  background-color: #a38e13; /* Màu nền cam khi check */
+  border-color: #a38e13;
+}
+
+.filter-content input[type="checkbox"]:checked::before {
+  content: "\2713"; /* Mã unicode của dấu tick */
+  color: #fff;
+  font-size: 12px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Text hiển thị (Ví dụ: Vợt cầu lông, 0đ - 1.000.000đ) */
+.filter-content label span {
+  line-height: 1.4;
+}
+
+/* Product area */
+.product-area {
+  flex: 1;
+}
+
+.single-product-item,
+.product-item {
+  width: 100% !important; /* Để nó co giãn theo cột .col-4 bên ngoài */
+  max-width: 100%;
+}
+
+.product-items {
+  position: relative;
+  background-color: white;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  transition: transform 0.3s, box-shadow 0.3s;
+  display: flex;
+  border-radius: 15px;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.product-items:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
+}
+
+.product-images {
+  height: 300px;
+  width: 100%;
+  background-color: #f8f9fa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.image-placeholder {
+  width: 100%;
+  height: 100%;
+  background-color: #ecf0f1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #7f8c8d;
+}
+
+.product-images img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.product-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 15px;
+  min-height: 0;
+}
+
+.product-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #2c3e50;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+  min-height: 44.8px; /* 16px * 1.4 * 2 = 44.8px */
+  max-height: 44.8px;
+}
+
+.product-prices {
+  display: flex;
+  flex-grow: 1;
+  align-items: center;
+  margin-top: auto;
+  gap: 10px;
+}
+
+.current-price {
+  font-size: 15px;
+  font-weight: bold;
+  color: #e74c3c;
+}
+
+.original-prices {
+  font-size: 14px;
+  color: #95a5a6;
+  text-decoration: line-through;
+}
+
+/*Title index product*/
+.product-title-index {
+  display: flex;
+  font-size: 25px;
+  font-weight: 600;
+  padding-left: calc(200px);
+  margin-bottom: 8px;
+  color: #2c3e50;
+}
+
+.product-title-index .container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 15px;
+}
+
+.product-title-index a {
+  color: #717171;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.product-title-index a:hover {
+  color: #a29f9f;
+}
+
+.product-title-index strong {
+  color: #0f0f0f;
+  font-weight: 600;
+}
+
+.separator {
+  margin: 0 8px;
+  color: #999;
+}
+
+/* pagination-reviews */
+.pagination-reviews {
+  display: flex;
+  justify-content:flex-start;
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+  gap: 10px;
+}
+
+.page-link-reviews {
+  width: 30px; 
+  height: 30px; 
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border: 1px solid transparent; 
+  background-color: #f1f1f1;
+  color: #555;
+  border-radius: 10px; 
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  outline: none;
+}
+
+.page-link-reviews:hover {
+  background-color: #e2e2e2;
+  transform: translateY(-2px); /* Hiệu ứng nổi lên nhẹ khi hover */
+}
+
+/* Active State */
+.page-item-reviews.active .page-link-reviews {
+  background-color: #222; /* Màu đen hoặc màu chủ đạo */
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); /* Đổ bóng */
+}
+
+/* Disabled (...) */
+.page-item-reviews.disabled .page-link-reviews {
+  background: transparent;
+  color: #ccc;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* pagination-reviews */

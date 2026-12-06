@@ -9,72 +9,123 @@ module.exports.index = async (req, res) => {
   const cart = await Cart.findOne({
     _id: cartId
   });
-  
-  if(cart.products.length > 0){
+
+  if (!cart) {
+    return res.render("client/pages/cart/index", {
+      pageTitle: 'Trang tổng quan',
+      cartDetail: { products: [], totalPrice: 0 }
+    });
+  }
+
+  const validProducts = [];
+  if (cart.products && cart.products.length > 0) {
     for (const item of cart.products) {
-      const productId = item.product_id
+      const productId = item.product_id;
       const productInfo = await Product.findOne({
         _id: productId,
-        deleted: false 
+        deleted: false
       }).select("title thumbnail slug price discountPercentage");
+
+      if (!productInfo) {
+        continue;
+      }
 
       productInfo.priceNew = productsHelper.priceNewProduct(productInfo);
 
       item.productInfo = productInfo; // thêm thuộc tính productInfo để trỏ vào lấy dữ liệu của product
 
       item.totalPrice = parseInt((productInfo.priceNew * item.quantity).toFixed(0));
+      validProducts.push(item);
     }
   }
 
+  cart.products = validProducts;
   cart.totalPrice = cart.products.reduce((sum, item) => sum + item.totalPrice, 0);
-  
-  
+
   res.render("client/pages/cart/index", {
     pageTitle: 'Trang tổng quan',
     cartDetail: cart
-});
+  });
 }
 
 // [POST] /cart/add/:productId
 module.exports.addPost = async (req, res) => {
   const productId = req.params.productId;
-  const quantity = parseInt(req.body.quantity);
-  const cartId = req.cookies.cartId
+  const quantity = Number(req.body.quantity);
+  let cartId = req.cookies.cartId;
 
-  
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    req.flash("error", "Số lượng sản phẩm không hợp lệ!");
+    return res.redirect(req.get("Referer") || "/");
+  }
 
-  const cart = await Cart.findOne({
+  const product = await Product.findOne({
+    _id: productId,
+    deleted: false
+  });
+
+  if (!product) {
+    req.flash("error", "Sản phẩm không tồn tại!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
+  const type = req.body.type;
+
+  let cart = await Cart.findOne({
     _id: cartId
   });
-  
-  const existProductInCart = cart.products.find(item => item.product_id == productId); // hàm find này của js dùng để tìm một bản ghi
 
-  if(existProductInCart){
+  if (!cart) {
+    cart = new Cart();
+    await cart.save();
+    const expiresCookies = 30 * 24 * 60 * 60 * 1000;
+    res.cookie("cartId", cart.id, {
+      expires: new Date(Date.now() + expiresCookies)
+    });
+    cartId = cart.id;
+  }
+
+  const existProductInCart = cart.products.find(item => item.product_id == productId); // hàm find này của js dùng để tìm một bản ghi
+  const existingQty = existProductInCart ? existProductInCart.quantity : 0;
+  const stock = Number(product.stock) || 0;
+
+  if (existingQty + quantity > stock) {
+    req.flash("error", "Số lượng vượt quá tồn kho hiện có!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
+  if (existProductInCart) {
     const quantityNew = quantity + existProductInCart.quantity;
 
     // cập nhật quantity khi mà thêm sản phẩm trùng
     await Cart.updateOne({
       _id: cartId,
-      'products.product_id' : productId
-    },{
+      'products.product_id': productId
+    }, {
       $set: {
         'products.$.quantity': quantityNew
       }
     });
-    
-  }else{
+
+  } else {
     const objectCart = {
       product_id: productId,
       quantity: quantity
     }
     await Cart.updateOne(
-      { _id: cartId},
-      { $push: { products: objectCart }} // sử dụng $push để thêm một obj vào một mảng
+      { _id: cartId },
+      { $push: { products: objectCart } } // sử dụng $push để thêm một obj vào một mảng
     )
   }
   req.flash("success", "Đã thêm sản phẩm vào giỏ hàng")
 
-  res.redirect(req.get("Referer") || "/");
+  if (type === 'buy-now') {
+    // Nếu bấm "Mua Ngay" -> Chuyển thẳng đến trang giỏ hàng
+    res.redirect("/cart");
+  } else {
+    // Nếu bấm "Thêm vào giỏ" -> Ở lại trang hiện tại (Referer)
+    res.redirect(req.get("Referer") || "/");
+  }
 }
 
 // [GET] /cart/delete/:productId
@@ -97,7 +148,22 @@ module.exports.delete = async (req, res) => {
 module.exports.update = async (req, res) => {
   const cartId = req.cookies.cartId
   const productId = req.params.productId //giá trị có dấu : trên url thì dc lưu vào obj req.params
-  const quantity = req.params.quantity
+  const quantity = parseInt(req.params.quantity, 10);
+
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    req.flash("error", "Số lượng không hợp lệ!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
+  const product = await Product.findOne({
+    _id: productId,
+    deleted: false
+  });
+
+  if (!product || quantity > (Number(product.stock) || 0)) {
+    req.flash("error", "Số lượng vượt quá tồn kho hiện có!");
+    return res.redirect(req.get("Referer") || "/");
+  }
 
   await Cart.updateOne({
     _id: cartId,

@@ -30,13 +30,16 @@ module.exports.registerPost = async (req, res) => {
   await user.save();
 
   res.cookie("tokenUser", user.tokenUser)
-  res.redirect("/"); 
+  res.redirect("/user/info"); 
 }
 
 // [GET] /user/login
 module.exports.login = async (req, res) => {
+  const emailUser = req.cookies.emailUser ? req.cookies.emailUser : "";
+
   res.render("client/pages/user/login", {
     pageTitle: 'Đăng nhập tài khoản',
+    emailUser: emailUser
   });
 }
 
@@ -86,7 +89,21 @@ module.exports.loginPost = async (req, res) => {
     });
   }
 
-  res.cookie("tokenUser", user.tokenUser);
+  const cookieOptions = {
+    httpOnly: true, 
+  };
+
+  if (req.body.remember) {
+    // Nếu chọn "Ghi nhớ": Sống 30 ngày
+    const expiresIn = 30 * 24 * 60 * 60 * 1000;
+    cookieOptions.expires = new Date(Date.now() + expiresIn);
+
+    res.cookie("emailUser", user.email, { 
+      expires: new Date(Date.now() + expiresIn)
+    });
+  }
+
+  res.cookie("tokenUser", user.tokenUser, cookieOptions);
   res.redirect("/"); 
 }
 
@@ -121,11 +138,12 @@ module.exports.forgotPasswordPost = async (req, res) => {
 
   // Lưu thông tin vào database
   const otp = generateHelper.generateRandomNumber(8);
+  const timeExpire = 3;
 
   const objectForgotPassword = {
     email: email,
     otp: otp,
-    expireAt: Date.now()
+    expireAt: Date.now() + timeExpire * 60 * 1000,
   };
 
   const forgotPassword = new ForgotPassword(objectForgotPassword);
@@ -147,9 +165,19 @@ module.exports.forgotPasswordPost = async (req, res) => {
 module.exports.otpPassword = async (req, res) => {
   const email = req.query.email;
 
+  const result = await ForgotPassword.findOne({
+    email: email
+  });
+
+  if (!result) {
+    req.flash("error", "Email không tồn tại hoặc yêu cầu đã hết hạn.");
+    return res.redirect("/user/password/forgot");
+  }
+
   res.render("client/pages/user/otp-password", {
     pageTitle: 'Nhập mã OTP',
     email: email,
+    expireAt: result.expireAt,
   });
 
 }
@@ -205,7 +233,7 @@ module.exports.resetPasswordPost = async (req, res) => {
     password: md5(password),
   });
 
-  req.flash("success", "Thay đổi mật khẩu thành công");
+  req.flash("success", "Xác nhận thành công!");
   res.redirect("/")
 
 }
@@ -215,4 +243,20 @@ module.exports.info = async (req, res) => {
   res.render("client/pages/user/info", {
     pageTitle: 'Thông tin tài khoản',
   });
+}
+
+// [PATCH] /user/info/:id
+module.exports.infoEdit = async (req, res) => {
+  const id = res.locals.user.id;// Lấy id từ token hoặc session đăng nhập
+
+  const updatedData = {
+    fullName: req.body.fullName,
+    phone: req.body.phone
+  };
+
+  await User.updateOne({ _id: id }, updatedData);
+  
+  // Thông báo và load lại trang
+  req.flash('success', 'Cập nhật thành công!');
+  res.redirect('/user/info');
 }

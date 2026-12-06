@@ -14,7 +14,8 @@ const systemConfig = require("./config/system")
 const routeAdmin = require('./routes/admin/index.route'); //import routes dành cho admin
 const route = require('./routes/client/index.route'); // import file routes 
 const app = express()
-const port = process.env.PORT;
+app.set('trust proxy', 1);
+const port = process.env.PORT || 3000;
 
 app.use(methodOverride('_method')) // thư viện ghi đề phương thức PATCH 
 
@@ -48,7 +49,16 @@ app.use(express.static(`${__dirname}/public`)); // biến __dirname dùng để 
 app.locals.prefixAdmin = systemConfig.prefixAdmin;
 app.locals.moment = moment;
 
+// Health check endpoint (đặt trước client middlewares để không tạo Cart rác trong DB)
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
 //Routes
+// Webhook ngân hàng (SePay) - đặt TRƯỚC các route client để không chạy qua middleware giỏ hàng/danh mục
+const checkoutController = require('./controllers/client/checkout.controller');
+app.post('/webhook/sepay', express.json(), checkoutController.sepayWebhook);
+
 routeAdmin(app)
 route(app)
 app.all(/.*/, (req, res) => {
@@ -60,5 +70,5 @@ app.all(/.*/, (req, res) => {
 
 // này là để mở cổng port
 app.listen(port, () => {
-  console.log(`http://localhost:${port}`)
+  console.log(`Server running on http://localhost:${port}`)
 })

@@ -1,0 +1,29 @@
+# Dependencies (cài mới hoàn toàn trong image)
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Git & IDE
+.git
+.gitignore
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Biến môi trường & bí mật (KHÔNG BAO GIỜ đóng vào Docker image)
+.env
+.env.*
+
+# Docker files
+Dockerfile
+.dockerignore
+docker-compose.yml
+docker-compose.*.yml
+
+# Docs & logs
+*.log
+README.md

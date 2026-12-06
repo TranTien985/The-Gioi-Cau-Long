@@ -21,3 +21,15 @@ module.exports.requireAuth = async (req, res, next) => {
     }
   }
 }
+
+module.exports.requirePermission = (permission) => (req, res, next) => {
+  const permissions = res.locals.role?.permissions || [];
+  const requiredList = Array.isArray(permission) ? permission : [permission];
+  const hasPermission = requiredList.some((perm) => permissions.includes(perm));
+
+  if (!hasPermission) {
+    req.flash("error", "Bạn không có quyền truy cập chức năng này!");
+    return res.redirect(`${systemConfig.prefixAdmin}/dashboard`);
+  }
+  next();
+};

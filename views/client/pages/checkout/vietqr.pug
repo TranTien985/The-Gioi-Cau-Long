@@ -1,0 +1,143 @@
+extends ../../layouts/default.pug
+
+block main
+  .container.my-5
+    .row.justify-content-center
+      .col-lg-8
+        .card.shadow-sm.border-0
+          .card-header.bg-primary.text-white.text-center.py-3
+            h4.mb-0.fw-bold
+              i.fa-solid.fa-qrcode.me-2
+              | THANH TOÁN CHUYỂN KHOẢN QUA MÃ VIETQR
+
+          .card-body.p-4
+            .row.align-items-center
+              //- CỘT TRÁI: MÃ QR
+              .col-md-6.text-center.border-end.pe-md-4.mb-4.mb-md-0
+                p.text-muted.small.mb-2 Mở ứng dụng ngân hàng bất kỳ (MB, VCB, Techcombank, VPBank, MoMo...) và quét mã bên dưới:
+                .qr-code-box.p-2.border.rounded.bg-white.d-inline-block.shadow-sm
+                  img(
+                    src=qrUrl
+                    alt="Mã QR VietQR"
+                    class="img-fluid rounded"
+                    style="max-width: 280px; width: 100%;"
+                  )
+                
+                .mt-3
+                  span.badge.bg-danger.fs-6
+                    i.fa-solid.fa-clock.me-1
+                    | Vui lòng chuyển khoản trong: 
+                    span#countdown --:--
+
+                //- Trạng thái thanh toán (tự động cập nhật)
+                #payment-status-box.alert.alert-warning.mt-3.mb-0.py-2.small
+                  span.spinner-border.spinner-border-sm.me-2(role="status")
+                  span#payment-status-text Đang chờ nhận tiền chuyển khoản...
+
+              //- CỘT PHẢI: THÔNG TIN CHUYỂN KHOẢN
+              .col-md-6.ps-md-4
+                h6.text-primary.fw-bold.mb-3 THÔNG TIN CHUYỂN KHOẢN
+
+                //- Số tiền
+                .transfer-item.mb-3.p-2.bg-light.rounded.border
+                  small.text-muted.d-block Số tiền cần chuyển:
+                  .d-flex.justify-content-between.align-items-center
+                    strong.text-danger.fs-5 #{order.totalAmount.toLocaleString('vi-VN')} ₫
+                    button.btn.btn-sm.btn-outline-primary(onclick=`navigator.clipboard.writeText('${order.totalAmount}')` type="button")
+                      i.fa-regular.fa-copy.me-1
+                      | Chép
+
+                //- Nội dung chuyển khoản
+                .transfer-item.mb-3.p-2.bg-warning.bg-opacity-10.rounded.border.border-warning
+                  small.text-muted.d-block Nội dung chuyển khoản (bắt buộc):
+                  .d-flex.justify-content-between.align-items-center
+                    strong.text-dark.fs-5 #{order.orderCode}
+                    button.btn.btn-sm.btn-warning(onclick=`navigator.clipboard.writeText('${order.orderCode}')` type="button")
+                      i.fa-regular.fa-copy.me-1
+                      | Chép
+
+                //- Ngân hàng
+                .transfer-item.mb-2
+                  small.text-muted Ngân hàng thụ hưởng:
+                  div.fw-bold #{vietqrInfo.bankName || vietqrInfo.bankId}
+
+                //- Số tài khoản
+                .transfer-item.mb-2
+                  small.text-muted Số tài khoản:
+                  .d-flex.justify-content-between.align-items-center
+                    strong.fs-6 #{vietqrInfo.accountNo}
+                    button.btn.btn-sm.btn-link.p-0.text-decoration-none(onclick=`navigator.clipboard.writeText('${vietqrInfo.accountNo}')` type="button")
+                      i.fa-regular.fa-copy.me-1
+                      | Sao chép
+
+                //- Chủ tài khoản
+                .transfer-item.mb-3
+                  small.text-muted Tên người thụ hưởng:
+                  div.fw-bold.text-uppercase #{vietqrInfo.accountName}
+
+                .alert.alert-info.small.py-2.mb-0
+                  i.fa-solid.fa-circle-info.me-1
+                  | Quý khách vui lòng nhập đúng 
+                  strong nội dung chuyển khoản 
+                  | để hệ thống ghi nhận tự động.
+
+            hr.my-4
+
+            //- NÚT HÀNH ĐỘNG
+            .text-center
+              p.text-muted.small.mb-3
+                | Hệ thống sẽ tự động xác nhận trong vài giây sau khi nhận được tiền. Bạn không cần thao tác thêm.
+              a.btn.btn-outline-success.btn-lg.px-4.me-2(href=`/checkout/success/${order._id}`)
+                i.fa-solid.fa-receipt.me-2
+                | Xem đơn hàng
+              a.btn.btn-outline-secondary.btn-lg.px-4(href="/tracking-product")
+                | Quản lý đơn hàng
+
+  script.
+    (function () {
+      const orderId = "#{order._id}";
+      const expiresAt = new Date("#{expiresAt}").getTime();
+      const countdownEl = document.getElementById("countdown");
+      const statusBox = document.getElementById("payment-status-box");
+      const statusText = document.getElementById("payment-status-text");
+
+      // Bộ đếm ngược tính theo thời điểm tạo đơn (F5 không bị reset)
+      const tick = () => {
+        const remain = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+        const m = String(Math.floor(remain / 60)).padStart(2, "0");
+        const s = String(remain % 60).padStart(2, "0");
+        countdownEl.textContent = remain > 0 ? m + ":" + s : "ĐÃ QUÁ HẠN";
+      };
+      tick();
+      const countdownTimer = setInterval(tick, 1000);
+
+      const showPaid = () => {
+        clearInterval(countdownTimer);
+        statusBox.className = "alert alert-success mt-3 mb-0 py-2 small";
+        statusBox.innerHTML = '<i class="fa-solid fa-circle-check me-2"></i><b>Đã nhận được tiền!</b> Đang chuyển trang...';
+        setTimeout(() => { window.location.href = "/checkout/success/" + orderId; }, 1500);
+      };
+
+      // Hỏi server mỗi 3 giây xem webhook ngân hàng đã xác nhận chưa
+      const poll = async () => {
+        try {
+          const res = await fetch("/checkout/vietqr/status/" + orderId, {
+            headers: { "Accept": "application/json" },
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.paid) return showPaid();
+            if (data.orderStatus === "Cancelled") {
+              statusBox.className = "alert alert-danger mt-3 mb-0 py-2 small";
+              statusText.textContent = "Đơn hàng đã bị hủy.";
+              return;
+            }
+          }
+        } catch (e) { /* mất mạng tạm thời -> thử lại */ }
+        // Dừng hỏi sau 30 phút quá hạn để tránh gọi vô hạn
+        if (Date.now() < expiresAt + 30 * 60 * 1000) setTimeout(poll, 3000);
+        else statusText.textContent = "Chưa nhận được tiền. Nếu đã chuyển khoản, vui lòng liên hệ hotline.";
+      };
+      setTimeout(poll, 3000);
+    })();

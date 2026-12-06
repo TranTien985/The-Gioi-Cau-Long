@@ -34,7 +34,7 @@ header.header
           i.fa-solid.fa-user
         a.user-action__item.cart-item(href='/cart')
           .cart-handle
-          div 0
+          div #{miniCart ? miniCart.totalQuantity : 0}
     .header-bottom
       //- Main Navigation
       nav.header-bottom__nav
@@ -56,11 +56,11 @@ header.header
             //- biến layoutProductCategory là biến toàn cục ở file middlewares
 
           li.main-nav__item
-            a(href='#') Hệ thống cửa hàng
+            a(href='/store') Hệ thống cửa hàng
           li.main-nav__item
-            a.util-link(href='#')
+            a.util-link(href='/tracking-product')
               img(src='/images/track.png' alt='track')
-              | Theo dõi sản phẩm
+              | Theo dõi đơn hàng
           
       //-User account
       ul.user-account
@@ -72,35 +72,3 @@ header.header
             a(href="/user/login") Đăng nhập 
           li
             a(href="/user/register") Đăng ký 
-
-
-#hotlineModal.hotline-modal
-  a.modal-overlay(href='#')
-  .hotline-list.active
-    a.modal-close(href='#')
-      i.fa-solid.fa-xmark
-    .hotline-item
-      .branch-info
-        h3
-          | Cơ sở 1: Cầu Giấy,Hà Nội 
-          span Hotline: 0838010188
-      a.call-btn(href='tel:0838010188')
-        img(src='images/icon-hotline.webp' alt='hotline')
-        span Gọi ngay
-    .hotline-item
-      .branch-info
-        h3
-          | Cơ sở 2: MỸ Đình,Hà Nội 
-          span Hotline: 0838010188
-
-      a.call-btn(href='tel:0814010188')
-        img(src='images/icon-hotline.webp' alt='hotline')
-        span Gọi ngay
-    .hotline-item
-      .branch-info
-        h3
-          | Cơ sở 3: Hà Đông,Hà Nội 
-          span Hotline: 0815010188
-      a.call-btn(href='tel:0814010188')
-        img(src='images/icon-hotline.webp' alt='hotline')
-        span Gọi ngay

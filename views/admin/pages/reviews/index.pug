@@ -1,0 +1,140 @@
+extends ../../layouts/default.pug
+include ../../mixins/show-alert.pug
+include ../../mixins/form-change-multi.pug
+include ../../mixins/filter-status.pug
+include ../../mixins/search-text.pug
+include ../../mixins/pagination.pug
+
+block main
+  h1 Quản lý đánh giá
+
+  +alert-success(5000)
+  +alert-error(5000)
+
+  .card.mb-3 
+    .card-header Tìm kiếm 
+    .card-body 
+      .row
+        .col-6
+          +search-text-order(keyword)
+
+  .card.mb-3
+    .card-header Danh sách đánh giá
+    .card-body
+      .row 
+        .col-8 
+          +change-status-reviews(`${prefixAdmin}/reviews/change-multi?_method=PATCH`)
+        .col-4.text-right  
+          +reviews-filter-status(filterStatus)
+      table(
+        class="table table-hover align-middle"
+        reviews-checkbox-multi
+      )
+        thead
+          tr
+            th 
+              input(type="checkbox" name="checkall")
+            th STT
+            th Người dùng
+            th Sản phẩm
+            th Đơn hàng
+            th Đánh giá
+            th Nội dung
+            th Ảnh/Video
+            th Ngày gửi
+            th Trạng thái
+            th Hành động
+        tbody
+          each item, index in reviews
+            tr
+              td 
+                input(
+                  type="checkbox"
+                  name="id"
+                  value=item.id 
+                )
+              td #{pagination.limitItems*(pagination.currentPage - 1) + (index + 1)}
+              td
+                if item.infoUser
+                  div #{item.infoUser.fullName}
+                  div(style="font-size: 12px; color: gray") #{item.infoUser.email}
+                else
+                  span Người dùng đã bị xóa
+              td
+                if item.infoProduct
+                  a(href=`/products/detail/${item.infoProduct.slug}` target="_blank") #{item.infoProduct.title}
+                else
+                  span Sản phẩm đã bị xóa
+
+              td
+                if item.infoOrder
+                  a(href=`${prefixAdmin}/orders/detail/${item.infoOrder.id}`) #{item.infoOrder.orderCode}
+                else
+                  span.text-muted Đánh giá cũ
+
+              td #{item.rating} <i class="fa-solid fa-star text-warning"></i>
+              td #{item.content}
+              td
+                .review-gallery.review-image-zoom
+                  if(item.images && item.images.length > 0)
+                    each img in item.images
+                      img(
+                        src=img 
+                        alt="Review Image"
+                      )
+                  if(item.videos && item.videos.length > 0)
+                    each video in item.videos
+                      video(
+                        src=video
+                        controls
+                        preload="metadata"
+                      )
+                  if((!item.images || item.images.length === 0) && (!item.videos || item.videos.length === 0))
+                    span.text-muted.small (Không có media)
+              td #{moment(item.createdAt).format("DD/MM/YYYY HH:mm")}
+              td
+                if(item.status == "approved" || item.status == "active")
+                  span.badge.badge-success Đã duyệt
+                else
+                  span.badge.badge-warning Chờ duyệt
+
+              td
+                if(item.status != "approved" && item.status != "active")
+                  button.btn.btn-success.btn-sm(
+                    type="button"
+                    data-id=item.id
+                    data-review-status="approved"
+                    button-review-status
+                    title="Duyệt và công khai đánh giá"
+                  )
+                    i.fa-solid.fa-check
+                if(role.permissions.includes("reviews_delete"))
+                  button(
+                    class="btn btn-danger btn-sm ml-1"
+                    button-delete
+                    data-id=item.id
+                  ) Xóa
+                  
+  //- --- MODAL XEM ẢNH PHÓNG TO (LIGHTBOX) ---
+  #imageViewerModal.image-viewer-modal.d-none
+    span.close-viewer x
+    img#fullImage.modal-content-img
+  
+  +pagination(pagination)
+
+  //- Form ẩn để gửi request đổi trạng thái
+  form(
+    action=""
+    method="POST"
+    id="form-change-status"
+    data-path=`${prefixAdmin}/reviews/change-status`
+  )
+
+  form(
+    action="" 
+    method="POST"
+    id="form-delete-item"
+    data-path=`${prefixAdmin}/reviews/delete`
+  )
+
+  script(src="/admin/js/reviews.js")

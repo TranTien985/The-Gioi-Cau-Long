@@ -18,10 +18,23 @@ module.exports.cartId = async (req, res, next) => {
       _id: req.cookies.cartId
     });
 
-    cart.totalQuantity = cart.products.reduce((sum, item) => sum + item.quantity, 0);
+    if(!cart){
+      const newCart = new Cart();
+      await newCart.save();
 
-    res.locals.miniCart = cart
-    
+      const expiresCookies = 30 * 24 * 60 * 60 * 1000;
+
+      res.cookie("cartId", newCart.id, {
+        expires: new Date(Date.now() + expiresCookies)
+      });
+
+      newCart.totalQuantity = 0;
+      res.locals.miniCart = newCart;
+    }else{
+      cart.totalQuantity = cart.products.reduce((sum, item) => sum + item.quantity, 0);
+
+      res.locals.miniCart = cart
+    }
   }
 
   next()

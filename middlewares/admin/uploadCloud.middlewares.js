@@ -44,3 +44,38 @@ module.exports.upload = async (req, res, next) => {
     // không được next gộp cho cả 2 TH để tránh chưa upload ảnh xong 
     // mà đã next sang bên controller thì lúc đấy db sẽ ko lấy dc key thumbnail
   }
+
+module.exports.uploadMultiple = async (req, res, next) => {
+  if (!req.files || req.files.length === 0) {
+    req.body.media = [];
+    return next();
+  }
+
+  try {
+    const uploadFile = (file) => {
+      return new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            resource_type: "auto",
+            folder: "product-reviews",
+          },
+          (error, result) => {
+            if (error) return reject(error);
+            resolve({
+              url: result.secure_url,
+              resourceType: result.resource_type,
+            });
+          }
+        );
+
+        streamifier.createReadStream(file.buffer).pipe(stream);
+      });
+    };
+
+    req.body.media = await Promise.all(req.files.map(uploadFile));
+    next();
+  } catch (error) {
+    req.flash("error", "Không thể tải ảnh/video lên. Vui lòng thử lại.");
+    return res.redirect(req.get("Referer") || "/tracking-product");
+  }
+};
