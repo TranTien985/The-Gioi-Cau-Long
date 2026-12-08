@@ -9,32 +9,35 @@ const controller = require("../../controllers/admin/news-category.controller");
 const validate = require("../../validates/admin/product-category.validate");
 
 const uploadCloud = require("../../middlewares/admin/uploadCloud.middlewares");
+const authMiddlewares = require("../../middlewares/admin/auth.middlewares");
 
 
-router.get("/", controller.index);
+router.get("/", authMiddlewares.requirePermission("news-category_view"), controller.index);
 
-router.patch("/change-status/:status/:id", controller.changeStatus);
+router.patch("/change-status/:status/:id", authMiddlewares.requirePermission("news-category_edit"), controller.changeStatus);
 // :status dùng để truyền data động vào url
 // router này sử dụng phương thức patch
 
-router.patch("/change-multi", controller.changeMulti);
+router.patch("/change-multi", authMiddlewares.requirePermission("news-category_edit"), controller.changeMulti);
 
-router.delete("/delete/:id", controller.deleteItem);
+router.delete("/delete/:id", authMiddlewares.requirePermission("news-category_delete"), controller.deleteItem);
 
-router.get("/create", controller.create);
+router.get("/create", authMiddlewares.requirePermission("news-category_create"), controller.create);
 
 router.post(
   "/create",
+  authMiddlewares.requirePermission("news-category_create"),
   upload.single("thumbnail"),
   uploadCloud.upload,
   validate.createPost,
   controller.createPost
 );
 
-router.get("/edit/:id", controller.edit);
+router.get("/edit/:id", authMiddlewares.requirePermission("news-category_edit"), controller.edit);
 
 router.patch(
   "/edit/:id",
+  authMiddlewares.requirePermission("news-category_edit"),
   upload.single("thumbnail"),
   uploadCloud.upload,
   validate.createPost,

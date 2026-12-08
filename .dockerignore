@@ -24,6 +24,11 @@ Dockerfile
 docker-compose.yml
 docker-compose.*.yml
 
-# Docs & logs
+# Docs, tests, CI & logs
 *.log
 README.md
+tests
+docs
+coverage
+.github
+jest.config.js

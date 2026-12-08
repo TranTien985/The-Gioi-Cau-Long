@@ -2,14 +2,15 @@ const express = require('express')
 const router = express.Router();
 
 const controller = require("../../controllers/admin/reviews.controller")
+const authMiddlewares = require("../../middlewares/admin/auth.middlewares");
 
 
-router.get('/', controller.index);
+router.get('/', authMiddlewares.requirePermission("reviews_view"), controller.index);
 
-router.patch("/change-status/:status/:id", controller.changeStatus);
+router.patch("/change-status/:status/:id", authMiddlewares.requirePermission(["reviews_edit", "reviews_delete"]), controller.changeStatus);
 
-router.delete("/delete/:id", controller.deleteItem);
+router.delete("/delete/:id", authMiddlewares.requirePermission("reviews_delete"), controller.deleteItem);
 
-router.patch("/change-multi", controller.changeMulti);
+router.patch("/change-multi", authMiddlewares.requirePermission(["reviews_edit", "reviews_delete"]), controller.changeMulti);
 
 module.exports = router;

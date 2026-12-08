@@ -4,13 +4,14 @@ const router = express.Router();
 const controller = require("../../controllers/client/user.controller")
 const validate = require("../../validates/client/user.validate")
 const authMiddlewares = require("../../middlewares/clients/auth.middlewares")
+const rateLimitMiddleware = require("../../middlewares/clients/rateLimit.middleware")
 router.get('/register', controller.register);
 
 router.post('/register', validate.registerPost, controller.registerPost);
 
 router.get('/login', controller.login);
 
-router.post('/login', validate.loginPost, controller.loginPost);
+router.post('/login', rateLimitMiddleware.authLimiter, validate.loginPost, controller.loginPost);
 
 router.get('/auth/google', controller.googleAuth);
 
@@ -20,11 +21,11 @@ router.get('/logout', controller.logout);
 
 router.get('/password/forgot', controller.forgotPassword);
 
-router.post('/password/forgot', validate.forgotPassword, controller.forgotPasswordPost);
+router.post('/password/forgot', rateLimitMiddleware.authLimiter, validate.forgotPassword, controller.forgotPasswordPost);
 
 router.get('/password/otp', controller.otpPassword);
 
-router.post('/password/otp', controller.otpPasswordPost);
+router.post('/password/otp', rateLimitMiddleware.authLimiter, controller.otpPasswordPost);
 
 router.get('/password/reset', controller.resetPassword);
 

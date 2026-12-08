@@ -9,22 +9,24 @@ const controller = require("../../controllers/admin/product.controller");
 const validate = require("../../validates/admin/product.validate");
 
 const uploadCloud = require("../../middlewares/admin/uploadCloud.middlewares");
+const authMiddlewares = require("../../middlewares/admin/auth.middlewares");
 
-router.get("/", controller.index);
+router.get("/", authMiddlewares.requirePermission("products_view"), controller.index);
 
-router.patch("/change-status/:status/:id", controller.changeStatus);
+router.patch("/change-status/:status/:id", authMiddlewares.requirePermission("products_edit"), controller.changeStatus);
 // :status dùng để truyền data động vào url
 // router này sử dụng phương thức patch
 
-router.patch("/change-multi", controller.changeMulti);
+router.patch("/change-multi", authMiddlewares.requirePermission("products_edit"), controller.changeMulti);
 
-router.delete("/delete/:id", controller.deleteItem);
+router.delete("/delete/:id", authMiddlewares.requirePermission("products_delete"), controller.deleteItem);
 
-router.get("/create", controller.create);
+router.get("/create", authMiddlewares.requirePermission("products_create"), controller.create);
 // router này để hiển thị trang thêm sản phẩm
 
 router.post(
   "/create",
+  authMiddlewares.requirePermission("products_create"),
   upload.single("thumbnail"),
   uploadCloud.upload,
   validate.createPost,
@@ -32,16 +34,17 @@ router.post(
 );
 // router này thực hiện phương thức post khi muốn gửi dữ liệu sản phẩm
 
-router.get("/edit/:id", controller.edit);
+router.get("/edit/:id", authMiddlewares.requirePermission("products_edit"), controller.edit);
 
 router.patch(
   "/edit/:id",
+  authMiddlewares.requirePermission("products_edit"),
   upload.single("thumbnail"),
   uploadCloud.upload,
   validate.createPost,
   controller.editPatch
 );
 
-router.get("/detail/:id", controller.detail);
+router.get("/detail/:id", authMiddlewares.requirePermission("products_view"), controller.detail);
 
 module.exports = router;

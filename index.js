@@ -62,7 +62,8 @@ app.get('/health', (req, res) => {
 //Routes
 // Webhook ngân hàng (SePay) - đặt TRƯỚC các route client để không chạy qua middleware giỏ hàng/danh mục
 const checkoutController = require('./controllers/client/checkout.controller');
-app.post('/webhook/sepay', express.json(), checkoutController.sepayWebhook);
+const { webhookLimiter } = require('./middlewares/clients/rateLimit.middleware');
+app.post('/webhook/sepay', webhookLimiter, express.json(), checkoutController.sepayWebhook);
 
 // Trang động (HTML theo phiên đăng nhập/giỏ hàng) không lưu cache trình duyệt, tránh lỗi 304 ETag cũ
 app.use((req, res, next) => {
