@@ -26,7 +26,9 @@ app.use(methodOverride('_method')) // thư viện ghi đề phương thức PATC
 
 app.use(bodyParser.urlencoded()) // body-parser
 
-database.connect(); // liên kết database
+if (require.main === module && process.env.NODE_ENV !== 'test') {
+  database.connect(); // liên kết database
+}
 
 // express-flash
 app.use(cookieParser('aksdjhasdvajsdia'));
@@ -80,7 +82,11 @@ app.all(/.*/, (req, res) => {
 });
 
 
-// này là để mở cổng port
-app.listen(port, () => {
-  console.log(`Server running on http://localhost:${port}`)
-})
+// này là để mở cổng port khi chạy trực tiếp (không mở port khi import làm Integration Test)
+if (require.main === module) {
+  app.listen(port, () => {
+    console.log(`Server running on http://localhost:${port}`);
+  });
+}
+
+module.exports = app;

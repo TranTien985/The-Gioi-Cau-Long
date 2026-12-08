@@ -6,6 +6,7 @@ module.exports = {
     "helpers/**/*.js",
     "validates/**/*.js",
     "middlewares/**/*.js",
+    "controllers/**/*.js",
     "!helpers/storageMulter.js",
   ],
   coverageDirectory: "coverage",
