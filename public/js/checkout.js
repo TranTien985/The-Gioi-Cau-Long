@@ -1,6 +1,6 @@
 document.addEventListener("DOMContentLoaded", () => {
-  // Đường dẫn tới file mới của bạn
-  const host = "https://production.cas.so/address-kit/2025-07-01/communes";
+  // Gọi qua proxy backend để tránh lỗi CORS từ production.cas.so
+  const host = "/checkout/communes";
 
   const provinceEl = document.querySelector("#province");
   const wardEl = document.querySelector("#ward");
@@ -15,6 +15,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const loadData = async () => {
     try {
       const response = await fetch(host);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
       const data = await response.json();
 
       // Dữ liệu mới nằm trong mảng "communes"

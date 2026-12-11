@@ -7,6 +7,9 @@ const validate = require("../../validates/client/order.validate");
 // Trang thanh toán & đặt hàng
 router.get("/", controller.index);
 
+// Proxy danh sách Tỉnh/Thành phố & Xã/Phường (tránh lỗi CORS từ cas.so)
+router.get("/communes", controller.communes);
+
 // Xử lý tạo đơn hàng
 router.post("/order", validate.order, controller.order);
 
@@ -21,6 +24,9 @@ router.get("/vnpay/pay/:orderId", controller.retryPayment);
 
 // Trình duyệt kiểm tra định kỳ trạng thái thanh toán VietQR (polling)
 router.get("/vietqr/status/:orderId", controller.vietqrStatus);
+
+// Khách chủ động hủy thanh toán VietQR và quay lại giỏ hàng
+router.post("/vietqr/cancel/:orderId", controller.cancelVietqrAndReturnCart);
 
 // Trang quét mã VietQR chuyển khoản trực tiếp
 router.get("/vietqr/:orderId", controller.vietqr);

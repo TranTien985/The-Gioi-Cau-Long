@@ -8,6 +8,10 @@ const productsHelper = require("../../helpers/products");
 const generateHelper = require("../../helpers/generate");
 const vnpayHelper = require("../../helpers/vnpay");
 const vietqrConfig = require("../../config/vietqr");
+const {
+  cancelSingleExpiredOrder,
+  restoreOrderProductsStock,
+} = require("../../helpers/cancelExpiredOrders");
 
 // [GET] /checkout
 module.exports.index = async (req, res) => {
@@ -103,12 +107,12 @@ module.exports.order = async (req, res) => {
     const updateResult = await Product.updateOne(
       {
         _id: item.product_id,
-        stock: { $gte: item.quantity },
+        stock: { $gte: item.quantity }, // Chỉ trừ khi kho thực tế vẫn >= số lượng mua
         deleted: false,
       },
       {
         $inc: {
-          stock: -item.quantity,
+          stock: -item.quantity, // Trừ trực tiếp ngay trong MongoDB
         },
       }
     );
@@ -506,6 +510,12 @@ module.exports.retryPayment = async (req, res) => {
     );
     if (!order) return;
 
+    const expiredResult = await cancelSingleExpiredOrder(order._id);
+    if (expiredResult.cancelled) {
+      req.flash("error", "Đơn hàng đã quá thời gian thanh toán và đã tự động hủy!");
+      return res.redirect("/tracking-product");
+    }
+
     if (order.orderStatus === "Cancelled") {
       req.flash("error", "Đơn hàng này đã bị hủy, không thể thanh toán!");
       return res.redirect("/tracking-product");
@@ -594,6 +604,12 @@ module.exports.vietqr = async (req, res) => {
       return res.redirect(`/checkout/success/${order._id}`);
     }
 
+    const expiredResult = await cancelSingleExpiredOrder(order._id);
+    if (expiredResult.cancelled) {
+      req.flash("error", "Đơn hàng đã quá thời gian thanh toán và đã tự động hủy!");
+      return res.redirect("/tracking-product");
+    }
+
     if (order.orderStatus === "Cancelled") {
       req.flash("error", "Đơn hàng này đã bị hủy, không thể thanh toán!");
       return res.redirect("/tracking-product");
@@ -630,6 +646,8 @@ module.exports.vietqrStatus = async (req, res) => {
       return res.status(401).json({ code: 401, message: "Unauthorized" });
     }
 
+    await cancelSingleExpiredOrder(req.params.orderId);
+
     const order = await Order.findOne({
       _id: req.params.orderId,
       deleted: false,
@@ -645,9 +663,102 @@ module.exports.vietqrStatus = async (req, res) => {
       paymentStatus: order.paymentStatus,
       orderStatus: order.orderStatus,
       paid: order.paymentStatus === "Paid",
+      expired: order.paymentStatus === "Expired",
     });
   } catch (error) {
     return res.status(400).json({ code: 400, message: "Invalid order" });
+  }
+};
+
+// [POST] /checkout/vietqr/cancel/:orderId
+// Khách chủ động hủy thanh toán trên trang VietQR -> Hủy đơn (không xóa DB), hoàn tồn kho và khôi phục sản phẩm vào giỏ hàng
+module.exports.cancelVietqrAndReturnCart = async (req, res) => {
+  try {
+    const order = await loadAuthorizedOrder(
+      req,
+      res,
+      req.params.orderId,
+      "/cart",
+      "Đơn hàng không tồn tại!"
+    );
+    if (!order) return;
+
+    if (order.paymentStatus === "Paid") {
+      req.flash("info", "Đơn hàng này đã được thanh toán thành công, không thể hủy!");
+      return res.redirect(`/checkout/success/${order._id}`);
+    }
+
+    // Hủy nguyên tử để tránh hoàn kho 2 lần hoặc xung đột với webhook ngân hàng
+    const cancelledOrder = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        orderStatus: "Pending",
+        paymentStatus: { $in: ["Unpaid", "Failed"] },
+      },
+      {
+        $set: {
+          orderStatus: "Cancelled",
+          cancelledBy: "Customer",
+          cancelledReason: "Khách chủ động hủy thanh toán để quay lại giỏ hàng",
+        },
+      },
+      { new: true }
+    );
+
+    if (!cancelledOrder) {
+      req.flash("info", "Đơn hàng đã được cập nhật trạng thái trước đó.");
+      return res.redirect("/tracking-product");
+    }
+
+    // 1. Hoàn lại tồn kho nguyên tử
+    await restoreOrderProductsStock(cancelledOrder.products);
+
+    // 2. Khôi phục các sản phẩm của đơn hàng trở lại giỏ hàng
+    const cartId = req.cookies.cartId;
+    let cart = cartId ? await Cart.findById(cartId) : null;
+    if (!cart && res.locals.user) {
+      cart = await Cart.findOne({ user_id: res.locals.user.id });
+    }
+
+    if (cart && Array.isArray(cancelledOrder.products)) {
+      for (const item of cancelledOrder.products) {
+        const qty = Number(item.quantity) || 0;
+        if (!item.product_id || qty <= 0) continue;
+
+        const product = await Product.findOne({
+          _id: item.product_id,
+          deleted: false,
+          status: "active",
+        }).select("stock");
+        if (!product || product.stock <= 0) continue;
+
+        const existingItem = cart.products.find(
+          (p) => p.product_id === item.product_id
+        );
+        if (existingItem) {
+          existingItem.quantity = Math.min(
+            product.stock,
+            existingItem.quantity + qty
+          );
+        } else {
+          cart.products.push({
+            product_id: item.product_id,
+            quantity: Math.min(product.stock, qty),
+          });
+        }
+      }
+      await cart.save();
+    }
+
+    req.flash(
+      "success",
+      "Đã hủy thanh toán đơn hàng và khôi phục sản phẩm vào giỏ hàng."
+    );
+    return res.redirect("/cart");
+  } catch (error) {
+    console.error("Lỗi hủy thanh toán VietQR:", error);
+    req.flash("error", "Có lỗi xảy ra khi hủy thanh toán!");
+    return res.redirect("/tracking-product");
   }
 };
 
@@ -791,5 +902,38 @@ module.exports.sepayWebhook = async (req, res) => {
     console.error("[SePay] Lỗi xử lý webhook:", error);
     // Trả 500 để SePay tự động gửi lại
     return res.status(500).json({ success: false, message: "Internal error" });
+  }
+};
+
+// Cache danh sách xã/phường trong bộ nhớ (24 giờ) để tránh gọi API ngoài liên tục
+let communesCache = null;
+let communesCacheTime = 0;
+const COMMUNES_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+// [GET] /checkout/communes
+module.exports.communes = async (req, res) => {
+  try {
+    if (communesCache && Date.now() - communesCacheTime < COMMUNES_CACHE_TTL) {
+      return res.json(communesCache);
+    }
+
+    const response = await fetch(
+      "https://production.cas.so/address-kit/2025-07-01/communes"
+    );
+    if (!response.ok) {
+      return res
+        .status(502)
+        .json({ message: "Không thể tải danh sách tỉnh/xã từ API." });
+    }
+
+    const data = await response.json();
+    communesCache = data;
+    communesCacheTime = Date.now();
+    return res.json(data);
+  } catch (error) {
+    console.error("Lỗi khi proxy API địa chỉ:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi máy chủ khi tải danh sách tỉnh/xã." });
   }
 };

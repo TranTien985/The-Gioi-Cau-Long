@@ -22,7 +22,7 @@ block main
               if(user)
                 //- Họ và tên
                 .mb-3
-                  label(for="fullName" class="form-label") Họ và tên *
+                  label(for="fullName" class="form-label") Họ và tên #[span.text-danger *]
                   input(
                     type="text"
                     class="form-control"
@@ -35,7 +35,7 @@ block main
                 //- Hàng chứa Số điện thoại và Email
                 .row
                   .col-md-6.mb-3
-                    label(for="phone" class="form-label") Số điện thoại *
+                    label(for="phone" class="form-label") Số điện thoại #[span.text-danger *]
                     input(
                       class="form-control"
                       type="tel"
@@ -58,7 +58,7 @@ block main
               else
                 //- Họ và tên
                 .mb-3
-                  label(for="fullName" class="form-label") Họ và tên *
+                  label(for="fullName" class="form-label") Họ và tên #[span.text-danger *]
                   input(
                     type="text"
                     class="form-control"
@@ -70,7 +70,7 @@ block main
                 //- Hàng chứa Số điện thoại và Email
                 .row
                   .col-md-6.mb-3
-                    label(for="phone" class="form-label") Số điện thoại *
+                    label(for="phone" class="form-label") Số điện thoại #[span.text-danger *]
                     input(
                       class="form-control"
                       type="tel"
@@ -92,17 +92,17 @@ block main
             //- Hàng chứa Tỉnh/Thành, Quận/Huyện, Xã/Phường
             .row
               .col-md-4.mb-3
-                label(for="province" class="form-label") Tỉnh/Thành phố *
+                label(for="province" class="form-label") Tỉnh/Thành phố #[span.text-danger *]
                 select(class="form-select", id="province", name="province")
                   option(value="") -- Chọn tỉnh/thành phố --
               .col-md-4.mb-3
-                label(for="ward" class="form-label") Xã/Phường *
+                label(for="ward" class="form-label") Xã/Phường #[span.text-danger *]
                 select(class="form-select", id="ward", name="ward")
                   option(value="") -- Chọn xã/phường --
             
             //- Địa chỉ nhà
             .mb-3
-              label(for="address" class="form-label") Địa chỉ nhà, tên đường *
+              label(for="address" class="form-label") Địa chỉ nhà, tên đường #[span.text-danger *]
               input(
                 type="text"
                 class="form-control"
@@ -124,7 +124,7 @@ block main
 
             //- Phương thức thanh toán
             .mb-4
-              label.form-label.fw-bold PHƯƠNG THỨC THANH TOÁN *
+              label.form-label.fw-bold PHƯƠNG THỨC THANH TOÁN #[span.text-danger *]
               .payment-methods
                 //- 1. COD
                 .form-check.p-3.border.rounded.mb-2.bg-light

@@ -14,7 +14,7 @@ block main
   )
     //- phương thức enctype dùng để sử dụng thư viện "multer"
     div(class="form-group")
-      label(for="fullName") Họ tên *
+      label(for="fullName") Họ tên #[span.text-danger *]
       input(
         type="text"
         class="form-control"
@@ -23,7 +23,7 @@ block main
         value=user.fullName
       )
     div(class="form-group")
-      label(for="email") Email *
+      label(for="email") Email #[span.text-danger *]
       input(
         type="text"
         class="form-control"
