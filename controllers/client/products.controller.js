@@ -8,6 +8,18 @@ const productCategoryHelper = require("../../helpers/product-category")
 const paginationHelper = require("../../helpers/pagination"); // phân trang
 const filterProductsHelper = require("../../helpers/products");
 const filterRatingHelper = require("../../helpers/filterReviewRating"); // lọc
+const categoryMiddleware = require("../../middlewares/clients/category.middlewares");
+
+async function getSelectedCategoryTitle(categoryQuery, fallbackTitle) {
+  if (!categoryQuery) return fallbackTitle;
+  const slugs = Array.isArray(categoryQuery) ? categoryQuery : [categoryQuery];
+  const { productCategories } = await categoryMiddleware.loadLayoutCategories();
+  const titles = slugs
+    .map((slug) => productCategories.find((cat) => cat.slug === slug))
+    .filter(Boolean)
+    .map((cat) => cat.title);
+  return titles.length > 0 ? titles.join(", ") : fallbackTitle;
+}
 
 // [GET] /products
 module.exports.index = async (req, res) => {
@@ -41,9 +53,10 @@ module.exports.index = async (req, res) => {
 
   // hàm này dùng để tính giá tiền khi có giảm giá
   const newProducts = productsHelper.priceNewProducts(products)
+  const pageTitle = await getSelectedCategoryTitle(req.query.category, 'Danh sách sản phẩm');
   
   res.render("client/pages/products/index", {
-      pageTitle: 'Danh sách sản phẩm',
+      pageTitle: pageTitle,
       products: newProducts,
       pagination: objectPagination,
       queryParams: req.query,
@@ -208,6 +221,10 @@ module.exports.category = async (req, res) => {
         deleted: false,
     });
 
+    if (!category) {
+        return res.redirect("/products");
+    }
+
     const listSubCategory = await productCategoryHelper.getSubCategory(category.id);
     const listSubCategoryId = listSubCategory.map(item => item.id);
 
@@ -241,10 +258,18 @@ module.exports.category = async (req, res) => {
 
     const newProducts = productsHelper.priceNewProducts(products)
 
+    // Đồng bộ checkbox sidebar với danh mục/thương hiệu đang xem từ navbar
+    const effectiveQueryParams = req.query.category
+      ? req.query
+      : { ...req.query, category: category.slug };
+
+    // Cập nhật tiêu đề breadcrumb theo các danh mục đang được tick filter
+    const pageTitle = await getSelectedCategoryTitle(req.query.category, category.title);
+
     res.render("client/pages/products/index", {
-        pageTitle: category.title,
+        pageTitle: pageTitle,
         products: newProducts,
         pagination: objectPagination,
-        queryParams: req.query,
+        queryParams: effectiveQueryParams,
     });
 }

@@ -4,9 +4,40 @@ const productsHelper = require("../../helpers/products");
 const filterProductsHelper = require("../../helpers/products");
 const paginationHelper = require("../../helpers/pagination"); // phân trang
 
+const VIETNAMESE_CHAR_MAP = {
+  a: "[aàáạảãâầấậẩẫăằắặẳẵAÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴ]",
+  e: "[eèéẹẻẽêềếệểễEÈÉẸẺẼÊỀẾỆỂỄ]",
+  i: "[iìíịỉĩIÌÍỊỈĨ]",
+  o: "[oòóọỏõôồốộổỗơờớợởỡOÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠ]",
+  u: "[uùúụủũưừứựửữUÙÚỤỦŨƯỪỨỰỬỮ]",
+  y: "[yỳýỵỷỹYỲÝỴỶỸ]",
+  d: "[dđDĐ]",
+};
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildVietnameseTokenRegex(token) {
+  const normalized = token.normalize("NFC");
+  let pattern = "";
+  for (const ch of normalized) {
+    const lower = ch.toLowerCase();
+    const upper = ch.toUpperCase();
+    if (/^[aeiouyd]$/.test(lower)) {
+      pattern += VIETNAMESE_CHAR_MAP[lower];
+    } else if (lower !== upper) {
+      pattern += `[${escapeRegex(lower)}${escapeRegex(upper)}]`;
+    } else {
+      pattern += escapeRegex(ch);
+    }
+  }
+  return new RegExp(pattern, "i");
+}
+
 // [GET] /search
 module.exports.index = async (req, res) => {
-  const keyword = req.query.keyword;
+  const keyword = (req.query.keyword || "").trim();
 
   //  Khởi tạo bộ lọc cơ bản
   let find = {
@@ -14,10 +45,14 @@ module.exports.index = async (req, res) => {
     availabilityStatus: "In Stock", 
   };
 
-  //  Xử lý KEYWORD: Nếu có từ khóa, thêm điều kiện regex vào object 'find'
+  //  Xử lý KEYWORD: tách theo từng từ, hỗ trợ không dấu & chữ hoa/thường tiếng Việt
   if (keyword) {
-    const regex = new RegExp(keyword, "i");
-    find.title = regex;
+    const tokens = keyword.split(/\s+/).filter(Boolean);
+    if (tokens.length > 0) {
+      find.$and = tokens.map((token) => ({
+        title: buildVietnameseTokenRegex(token),
+      }));
+    }
   }
 
   if (filterProductsHelper && filterProductsHelper.filterProduct) {

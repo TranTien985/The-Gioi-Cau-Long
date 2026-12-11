@@ -11,6 +11,15 @@ if (filterInputs.length > 0) {
       // Lấy URL hiện tại
       const url = new URL(window.location.href);
 
+      // Nếu đang ở trang /products/:slugCategory thì chuyển về /products
+      // để breadcrumb và bộ lọc đồng bộ hoàn toàn theo các checkbox đang chọn
+      if (
+        url.pathname.startsWith("/products/") &&
+        !url.pathname.startsWith("/products/detail")
+      ) {
+        url.pathname = "/products";
+      }
+
       // Lấy danh sách các ô category đang được check
       const checkedCategories = document.querySelectorAll(
         "input[name='category']:checked"
@@ -34,6 +43,8 @@ if (filterInputs.length > 0) {
       // Reset về trang 1 khi lọc để tránh lỗi phân trang
       if (checkedCategories.length > 0 || checkedPrices.length > 0) {
         url.searchParams.set("page", 1);
+      } else {
+        url.searchParams.delete("page");
       }
 
       // Chuyển hướng trang
