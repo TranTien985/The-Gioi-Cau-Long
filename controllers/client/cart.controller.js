@@ -24,7 +24,7 @@ module.exports.index = async (req, res) => {
       const productInfo = await Product.findOne({
         _id: productId,
         deleted: false
-      }).select("title thumbnail slug price discountPercentage stock");
+      }).select("title thumbnail slug price discountPercentage stock availabilityStatus");
 
       if (!productInfo) {
         continue;
@@ -66,6 +66,11 @@ module.exports.addPost = async (req, res) => {
 
   if (!product) {
     req.flash("error", "Sản phẩm không tồn tại!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
+  if (product.availabilityStatus !== "In Stock") {
+    req.flash("error", "Sản phẩm này hiện đã dừng hoạt động!");
     return res.redirect(req.get("Referer") || "/");
   }
 
@@ -166,7 +171,12 @@ module.exports.update = async (req, res) => {
   });
 
   const stock = product ? Number(product.stock) || 0 : 0;
-  if (!product || stock <= 0) {
+  if (!product || product.availabilityStatus !== "In Stock") {
+    req.flash("error", "Sản phẩm này hiện đã dừng hoạt động!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
+  if (stock <= 0) {
     req.flash("error", "Sản phẩm này hiện đã hết hàng!");
     return res.redirect(req.get("Referer") || "/");
   }

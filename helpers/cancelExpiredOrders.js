@@ -25,7 +25,7 @@ const restoreOrderProductsStock = async (products = []) => {
       {
         _id: item.product_id,
         stock: { $gt: 0 },
-        availabilityStatus: "Out of Stock",
+        availabilityStatus: { $in: ["Out of Stock", "Low Stock"] },
       },
       { $set: { availabilityStatus: "In Stock" } }
     );

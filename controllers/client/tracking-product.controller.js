@@ -338,6 +338,7 @@ module.exports.reorder = async (req, res) => {
       const product = await Product.findOne({
         _id: item.product_id,
         deleted: false,
+        availabilityStatus: "In Stock",
       }).select("title stock");
 
       const currentStock = product ? Number(product.stock) || 0 : 0;

@@ -126,6 +126,17 @@ module.exports.changeStatus = async (req, res) => {
   const status = req.params.status;
   const id = req.params.id;
 
+  if (status === "In Stock") {
+    const product = await Product.findOne({ _id: id, deleted: false }).select("stock");
+    if (product && (Number(product.stock) || 0) <= 0) {
+      req.flash(
+        "error",
+        "Không thể bật hoạt động cho sản phẩm có số lượng = 0! Vui lòng cập nhật tồn kho trước."
+      );
+      return res.redirect(req.get("Referer") || "/");
+    }
+  }
+
   const updatedBy = {
     account_id: res.locals.user.id,
     updatedAt: new Date(),
@@ -292,6 +303,10 @@ module.exports.createPost = async (req, res) => {
   req.body.price = parseFloat(req.body.price);
   req.body.discountPercentage = parseFloat(req.body.discountPercentage);
   req.body.stock = parseInt(req.body.stock);
+  if (isNaN(req.body.stock) || req.body.stock <= 0) {
+    req.body.stock = 0;
+    req.body.availabilityStatus = "Low Stock";
+  }
 
   try {
     if (req.body.position == "") {
@@ -352,6 +367,10 @@ module.exports.editPatch = async (req, res) => {
   req.body.price = parseFloat(req.body.price);
   req.body.discountPercentage = parseFloat(req.body.discountPercentage);
   req.body.stock = parseInt(req.body.stock);
+  if (isNaN(req.body.stock) || req.body.stock <= 0) {
+    req.body.stock = 0;
+    req.body.availabilityStatus = "Low Stock";
+  }
   req.body.position = parseInt(req.body.position);
 
   try {

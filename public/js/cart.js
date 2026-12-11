@@ -26,21 +26,24 @@ if (itemCheckboxes.length > 0 && checkoutBtn) {
     let total = 0;
 
     itemCheckboxes.forEach((cb) => {
-      if (cb.checked) {
+      if (!cb.disabled && cb.checked) {
         selectedIds.push(cb.value);
         total += Number(cb.dataset.price) || 0;
       }
     });
 
+    const enabledCheckboxes = Array.from(itemCheckboxes).filter((cb) => !cb.disabled);
     const formatted = `${total.toLocaleString("vi-VN")} ₫`;
     if (subtotalEl) subtotalEl.textContent = formatted;
     if (totalEl) totalEl.textContent = formatted;
     if (selectedCountEl) selectedCountEl.textContent = selectedIds.length;
 
     if (selectAllCheckbox) {
-      selectAllCheckbox.checked = selectedIds.length === itemCheckboxes.length;
+      selectAllCheckbox.checked =
+        enabledCheckboxes.length > 0 &&
+        selectedIds.length === enabledCheckboxes.length;
       selectAllCheckbox.indeterminate =
-        selectedIds.length > 0 && selectedIds.length < itemCheckboxes.length;
+        selectedIds.length > 0 && selectedIds.length < enabledCheckboxes.length;
     }
 
     if (selectedIds.length === 0) {
@@ -60,7 +63,9 @@ if (itemCheckboxes.length > 0 && checkoutBtn) {
   if (selectAllCheckbox) {
     selectAllCheckbox.addEventListener("change", () => {
       itemCheckboxes.forEach((cb) => {
-        cb.checked = selectAllCheckbox.checked;
+        if (!cb.disabled) {
+          cb.checked = selectAllCheckbox.checked;
+        }
       });
       updateCartSelection();
     });

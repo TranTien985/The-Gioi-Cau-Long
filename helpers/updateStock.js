@@ -37,7 +37,7 @@ module.exports = async (status, orderIds) => {
         {
           _id: item.product_id,
           stock: { $gt: 0 },
-          availabilityStatus: "Out of Stock",
+          availabilityStatus: { $in: ["Out of Stock", "Low Stock"] },
         },
         { $set: { availabilityStatus: "In Stock" } }
       );

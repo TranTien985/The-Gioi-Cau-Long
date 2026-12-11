@@ -26,6 +26,7 @@ module.exports.index = async (req, res) => {
   // hàm lọc
   let find = {
     deleted: false,
+    availabilityStatus: "In Stock",
   };
 
   // sidebar lọc
@@ -229,6 +230,7 @@ module.exports.category = async (req, res) => {
 
     let find = {
         deleted: false,
+        availabilityStatus: "In Stock",
         product_category_id: { $in: [category.id, ...listSubCategoryId] },
     };
 

@@ -39,7 +39,9 @@ block main
               i.fa-solid.fa-star.text-warning.small
               span.text-muted.ms-2.small (#{reviews ? reviews.length : 0} đánh giá)
             span.text-muted.small | Đã bán #{product.quantity_sold || 0}
-            if ((product.stock || 0) > 0)
+            if (product.availabilityStatus !== "In Stock")
+              span.badge.badge-danger.ml-2 Dừng hoạt động
+            else if ((product.stock || 0) > 0)
               span.text-success.small.ml-2 | Còn #{product.stock} sản phẩm
             else
               span.badge.badge-danger.ml-2 Hết hàng
@@ -82,7 +84,7 @@ block main
             //- Input số lượng ẩn 
             input(type="hidden" name="quantity" value="1")
             .row.g-2.mb-3
-              if ((product.stock || 0) > 0)
+              if (product.availabilityStatus === "In Stock" && (product.stock || 0) > 0)
                 .col-6
                   button.btn.btn-buy-now.w-100.py-2.text-uppercase.fw-bold(
                     type="submit"
@@ -98,7 +100,7 @@ block main
               else
                 .col-12
                   button.btn.btn-secondary.w-100.py-2.text-uppercase.fw-bold(type="button" disabled)
-                    | Sản phẩm tạm hết hàng
+                    | #{product.availabilityStatus !== "In Stock" ? "Sản phẩm đã dừng hoạt động" : "Sản phẩm tạm hết hàng"}
             
             //- Nút Social 
             .row.g-2 

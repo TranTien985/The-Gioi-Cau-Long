@@ -65,9 +65,17 @@ module.exports.index = async (req, res) => {
     const productInfo = await Product.findOne({
       _id: productId,
       deleted: false,
-    }).select("title thumbnail slug price discountPercentage stock");
+    }).select("title thumbnail slug price discountPercentage stock availabilityStatus");
 
     if (productInfo) {
+      if (productInfo.availabilityStatus !== "In Stock") {
+        req.flash(
+          "error",
+          `Sản phẩm "${productInfo.title}" hiện đã dừng hoạt động, không thể thanh toán!`
+        );
+        return res.redirect("/cart");
+      }
+
       const currentStock = Number(productInfo.stock) || 0;
       if (currentStock <= 0 || item.quantity > currentStock) {
         req.flash(
@@ -164,6 +172,14 @@ module.exports.order = async (req, res) => {
       return res.redirect("/cart");
     }
 
+    if (product.availabilityStatus !== "In Stock") {
+      req.flash(
+        "error",
+        `Sản phẩm "${product.title}" hiện đã dừng hoạt động, không thể đặt hàng!`
+      );
+      return res.redirect("/cart");
+    }
+
     const currentStock = Number(product.stock) || 0;
     if (currentStock < item.quantity) {
       req.flash(
@@ -184,6 +200,7 @@ module.exports.order = async (req, res) => {
       {
         _id: item.product_id,
         stock: { $gte: item.quantity }, // Chỉ trừ khi kho thực tế vẫn >= số lượng mua
+        availabilityStatus: "In Stock", // Chỉ cho phép đặt khi sản phẩm đang hoạt động
         deleted: false,
       },
       {
@@ -205,10 +222,10 @@ module.exports.order = async (req, res) => {
       quantity: item.quantity,
     });
 
-    // Nếu tồn kho về 0 thì cập nhật trạng thái Out of Stock
+    // Nếu tồn kho về 0 thì tự động chuyển sang Dừng hoạt động ("Low Stock")
     await Product.updateOne(
       { _id: item.product_id, stock: { $lte: 0 } },
-      { $set: { availabilityStatus: "Out of Stock" } }
+      { $set: { availabilityStatus: "Low Stock" } }
     );
   }
 
@@ -222,6 +239,14 @@ module.exports.order = async (req, res) => {
             stock: reserved.quantity,
           },
         }
+      );
+      await Product.updateOne(
+        {
+          _id: reserved.product_id,
+          stock: { $gt: 0 },
+          availabilityStatus: { $in: ["Out of Stock", "Low Stock"] },
+        },
+        { $set: { availabilityStatus: "In Stock" } }
       );
     }
     req.flash(
