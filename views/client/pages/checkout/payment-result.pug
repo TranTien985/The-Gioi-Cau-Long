@@ -87,13 +87,13 @@ block main
                   span.text-muted Ghi chú:
                   span.text-muted Đơn hàng của bạn vẫn được lưu trong hệ thống. Bạn có thể bấm "Thử thanh toán lại" để thực hiện lại giao dịch.
 
-          .text-center.mt-4
+          .d-flex.justify-content-center.flex-wrap.mt-4(style="gap: 12px;")
             if order
-              a(href=`/checkout/vnpay/pay/${order._id}`, class="btn btn-danger btn-lg px-4 me-2")
-                i.fa-solid.fa-arrow-rotate-right.me-2
+              a(href=`/checkout/vnpay/pay/${order._id}`, class="btn btn-danger btn-lg px-4")
+                i.fa-solid.fa-arrow-rotate-right.mr-2
                 | Thử thanh toán lại
-            a(href="/tracking-product", class="btn btn-primary btn-lg px-4 me-2")
-              i.fa-solid.fa-truck.me-2
+            a(href="/tracking-product", class="btn btn-primary btn-lg px-4")
+              i.fa-solid.fa-truck.mr-2
               | Quản lý đơn hàng
             a(href="/", class="btn btn-outline-secondary btn-lg px-4")
               | Về trang chủ

@@ -30,7 +30,12 @@ block main
           h3.mb-3 Kết quả tra cứu cho: 
             span.text-primary "#{objectSearch.keyword}"
           
-          if (order)
+          if (!user)
+            .alert.alert-warning
+              | Vui lòng 
+              a.alert-link(href="/user/login") đăng nhập
+              |  để tra cứu đơn hàng của bạn!
+          else if (order)
             +order-item(order, 1)
           else 
             .alert.alert-danger Không tìm thấy đơn hàng nào với mã này!

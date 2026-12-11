@@ -16,6 +16,8 @@ block main
         input(type="hidden" name="provinceName" id="provinceName")
         input(type="hidden" name="districtName" id="districtName")
         input(type="hidden" name="wardName" id="wardName")
+        if (selectedItemIds)
+          input(type="hidden" name="selectedItems" value=selectedItemIds)
         .row
           .col-lg-7
             h4.mb-3 THÔNG TIN THANH TOÁN
@@ -242,7 +244,7 @@ block main
         p Giỏ hàng của bạn đang trống.
         a(href="/products", class="btn btn-primary") Quay lại cửa hàng
 
-  script(src="/js/checkout.js?v=2")
+  script(src="/js/checkout.js?v=3")
   script.
     function togglePaymentSubOptions() {
       const vnpayRadio = document.getElementById("paymentVnpay");

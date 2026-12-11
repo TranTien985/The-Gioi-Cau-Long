@@ -13,6 +13,29 @@ const {
   restoreOrderProductsStock,
 } = require("../../helpers/cancelExpiredOrders");
 
+const activeCheckoutLocks = new Set();
+
+function parseSelectedItemIds(raw) {
+  if (!raw) return null;
+  const list = Array.isArray(raw) ? raw : String(raw).split(",");
+  const cleaned = list.map((id) => String(id).trim()).filter(Boolean);
+  return cleaned.length > 0 ? new Set(cleaned) : null;
+}
+
+function mergeCartItems(items) {
+  const merged = new Map();
+  for (const item of items) {
+    const id = String(item.product_id);
+    const qty = Number(item.quantity) || 0;
+    if (!id || !Number.isInteger(qty) || qty <= 0) continue;
+    merged.set(id, (merged.get(id) || 0) + qty);
+  }
+  return Array.from(merged.entries()).map(([product_id, quantity]) => ({
+    product_id,
+    quantity,
+  }));
+}
+
 // [GET] /checkout
 module.exports.index = async (req, res) => {
   const cartId = req.cookies.cartId;
@@ -26,7 +49,18 @@ module.exports.index = async (req, res) => {
     return res.redirect("/cart");
   }
 
-  for (const item of cart.products) {
+  const selectedSet = parseSelectedItemIds(req.query.items);
+  const selectedProducts = selectedSet
+    ? cart.products.filter((item) => selectedSet.has(String(item.product_id)))
+    : cart.products;
+
+  if (selectedProducts.length === 0) {
+    req.flash("error", "Vui lòng chọn ít nhất 1 sản phẩm để thanh toán!");
+    return res.redirect("/cart");
+  }
+
+  const checkoutProducts = [];
+  for (const item of selectedProducts) {
     const productId = item.product_id;
     const productInfo = await Product.findOne({
       _id: productId,
@@ -34,24 +68,45 @@ module.exports.index = async (req, res) => {
     }).select("title thumbnail slug price discountPercentage stock");
 
     if (productInfo) {
+      const currentStock = Number(productInfo.stock) || 0;
+      if (currentStock <= 0 || item.quantity > currentStock) {
+        req.flash(
+          "error",
+          `Sản phẩm "${productInfo.title}" chỉ còn ${currentStock} cái trong kho, vui lòng điều chỉnh lại số lượng!`
+        );
+        return res.redirect("/cart");
+      }
+
       productInfo.priceNew = productsHelper.priceNewProduct(productInfo);
       item.productInfo = productInfo;
       item.totalPrice = parseInt(
         (productInfo.priceNew * item.quantity).toFixed(0)
       );
-    } else {
-      item.totalPrice = 0;
+      checkoutProducts.push(item);
     }
   }
 
-  cart.totalPrice = cart.products.reduce(
-    (sum, item) => sum + (item.totalPrice || 0),
-    0
-  );
+  if (checkoutProducts.length === 0) {
+    req.flash("error", "Không tìm thấy sản phẩm hợp lệ để thanh toán!");
+    return res.redirect("/cart");
+  }
+
+  const checkoutCart = {
+    products: checkoutProducts,
+    totalPrice: checkoutProducts.reduce(
+      (sum, item) => sum + (item.totalPrice || 0),
+      0
+    ),
+  };
+
+  const selectedItemIds = checkoutProducts
+    .map((item) => String(item.product_id))
+    .join(",");
 
   res.render("client/pages/checkout/index", {
     pageTitle: "Đặt hàng & Thanh toán",
-    cartDetail: cart,
+    cartDetail: checkoutCart,
+    selectedItemIds,
   });
 };
 
@@ -67,14 +122,35 @@ module.exports.order = async (req, res) => {
     return res.redirect("/user/login");
   }
 
+  // Khóa theo cartId/userId để chống double-submit trừ tồn kho 2 lần
+  const lockKey = String(cartId || user.id);
+  if (activeCheckoutLocks.has(lockKey)) {
+    req.flash("info", "Đơn hàng của bạn đang được xử lý, vui lòng chờ giây lát!");
+    return res.redirect("/tracking-product");
+  }
+  activeCheckoutLocks.add(lockKey);
+
+  try {
   const cart = await Cart.findOne({ _id: cartId });
   if (!cart || cart.products.length === 0) {
     req.flash("error", "Giỏ hàng của bạn đang trống!");
     return res.redirect("/cart");
   }
 
-  // 2. Pre-Condition: Kiểm tra tồn kho của tất cả sản phẩm trong giỏ hàng
-  for (const item of cart.products) {
+  // Lọc và gộp các sản phẩm khách đã chọn để tránh trùng product_id gây trừ x2 tồn kho
+  const selectedSet = parseSelectedItemIds(userInfo.selectedItems);
+  const filteredCartProducts = selectedSet
+    ? cart.products.filter((item) => selectedSet.has(String(item.product_id)))
+    : cart.products;
+  const itemsToOrder = mergeCartItems(filteredCartProducts);
+
+  if (itemsToOrder.length === 0) {
+    req.flash("error", "Vui lòng chọn ít nhất 1 sản phẩm để thanh toán!");
+    return res.redirect("/cart");
+  }
+
+  // 2. Pre-Condition: Kiểm tra tồn kho của tất cả sản phẩm đã chọn
+  for (const item of itemsToOrder) {
     const product = await Product.findOne({
       _id: item.product_id,
       deleted: false,
@@ -103,7 +179,7 @@ module.exports.order = async (req, res) => {
   let reservationFailed = false;
   let failedProductName = "";
 
-  for (const item of cart.products) {
+  for (const item of itemsToOrder) {
     const updateResult = await Product.updateOne(
       {
         _id: item.product_id,
@@ -128,6 +204,12 @@ module.exports.order = async (req, res) => {
       product_id: item.product_id,
       quantity: item.quantity,
     });
+
+    // Nếu tồn kho về 0 thì cập nhật trạng thái Out of Stock
+    await Product.updateOne(
+      { _id: item.product_id, stock: { $lte: 0 } },
+      { $set: { availabilityStatus: "Out of Stock" } }
+    );
   }
 
   // Nếu một sản phẩm bị hết hàng trong lúc đặt, hoàn tác (Rollback) lại các sản phẩm đã trừ kho trước đó
@@ -153,7 +235,7 @@ module.exports.order = async (req, res) => {
   const products = [];
   let totalOrderPrice = 0;
 
-  for (const item of cart.products) {
+  for (const item of itemsToOrder) {
     const productInfo = await Product.findOne({
       _id: item.product_id,
     }).select("price discountPercentage title thumbnail slug");
@@ -216,11 +298,14 @@ module.exports.order = async (req, res) => {
   const order = new Order(orderData);
   await order.save();
 
-  // 6. Xóa các sản phẩm đã đặt khỏi giỏ hàng
+  // 6. Chỉ xóa các sản phẩm đã đặt khỏi giỏ hàng (giữ lại sản phẩm chưa chọn)
+  const orderedProductIds = itemsToOrder.map((item) => item.product_id);
   await Cart.updateOne(
     { _id: cartId },
     {
-      products: [],
+      $pull: {
+        products: { product_id: { $in: orderedProductIds } },
+      },
     }
   );
 
@@ -259,6 +344,9 @@ module.exports.order = async (req, res) => {
   // Với phương thức COD
   req.flash("success", "Đặt hàng thành công!");
   res.redirect(`/checkout/success/${order.id}`);
+  } finally {
+    activeCheckoutLocks.delete(lockKey);
+  }
 };
 
 // [GET] /checkout/vnpay/return
@@ -646,10 +734,20 @@ module.exports.vietqrStatus = async (req, res) => {
       return res.status(401).json({ code: 401, message: "Unauthorized" });
     }
 
-    await cancelSingleExpiredOrder(req.params.orderId);
+    const ownedOrder = await Order.findOne({
+      _id: req.params.orderId,
+      deleted: false,
+      user_id: user.id,
+    }).select("paymentStatus orderStatus paidAt");
+
+    if (!ownedOrder) {
+      return res.status(404).json({ code: 404, message: "Order not found" });
+    }
+
+    await cancelSingleExpiredOrder(ownedOrder._id);
 
     const order = await Order.findOne({
-      _id: req.params.orderId,
+      _id: ownedOrder._id,
       deleted: false,
       user_id: user.id,
     }).select("paymentStatus orderStatus paidAt");

@@ -76,4 +76,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Chạy hàm tải dữ liệu khi trang load
   loadData();
+
+  // Chống bấm đúp (double-submit) nút ĐẶT HÀNG gây tạo 2 đơn và trừ x2 tồn kho
+  const checkoutForm = document.querySelector(".checkout-form");
+  if (checkoutForm) {
+    let isSubmitting = false;
+    checkoutForm.addEventListener("submit", (e) => {
+      if (isSubmitting) {
+        e.preventDefault();
+        return;
+      }
+      isSubmitting = true;
+      const submitBtn = checkoutForm.querySelector(".btn-place-order");
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "ĐANG XỬ LÝ...";
+      }
+    });
+  }
 });

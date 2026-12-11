@@ -70,7 +70,6 @@ module.exports.detail = async (req, res) => {
     const find = {
       deleted: false,
       slug: req.params.slugProduct,
-      availabilityStatus: "In Stock"
     };
     const product = await Product.findOne(find).lean();
 

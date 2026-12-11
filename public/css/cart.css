@@ -7,6 +7,65 @@
   color: #333;
 }
 
+/* Custom checkbox màu đen đồng bộ với giao diện */
+.cart-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border: 1.5px solid #adb5bd;
+  border-radius: 5px;
+  background-color: #fff;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.cart-checkbox:hover {
+  border-color: #111;
+}
+
+.cart-checkbox:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.15);
+}
+
+.cart-checkbox:checked,
+.cart-checkbox:indeterminate {
+  background-color: #111;
+  border-color: #111;
+}
+
+.cart-checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  width: 5px;
+  height: 10px;
+  border: solid #fff;
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(45deg);
+}
+
+.cart-checkbox:indeterminate::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  width: 9px;
+  height: 2px;
+  background-color: #fff;
+  border-radius: 1px;
+}
+
+.cart-checkbox:active {
+  transform: scale(0.93);
+}
+
 /* Thanh dưới cho MỖI SẢN PHẨM */
 .cart-item-list .cart-item{
   border-bottom: 1px solid #dee2e6;

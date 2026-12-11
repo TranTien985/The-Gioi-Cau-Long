@@ -24,7 +24,7 @@ module.exports.index = async (req, res) => {
       const productInfo = await Product.findOne({
         _id: productId,
         deleted: false
-      }).select("title thumbnail slug price discountPercentage");
+      }).select("title thumbnail slug price discountPercentage stock");
 
       if (!productInfo) {
         continue;
@@ -89,8 +89,13 @@ module.exports.addPost = async (req, res) => {
   const existingQty = existProductInCart ? existProductInCart.quantity : 0;
   const stock = Number(product.stock) || 0;
 
+  if (stock <= 0) {
+    req.flash("error", "Sản phẩm này hiện đã hết hàng!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
   if (existingQty + quantity > stock) {
-    req.flash("error", "Số lượng vượt quá tồn kho hiện có!");
+    req.flash("error", `Sản phẩm "${product.title}" chỉ còn ${stock} cái trong kho!`);
     return res.redirect(req.get("Referer") || "/");
   }
 
@@ -160,8 +165,14 @@ module.exports.update = async (req, res) => {
     deleted: false
   });
 
-  if (!product || quantity > (Number(product.stock) || 0)) {
-    req.flash("error", "Số lượng vượt quá tồn kho hiện có!");
+  const stock = product ? Number(product.stock) || 0 : 0;
+  if (!product || stock <= 0) {
+    req.flash("error", "Sản phẩm này hiện đã hết hàng!");
+    return res.redirect(req.get("Referer") || "/");
+  }
+
+  if (quantity > stock) {
+    req.flash("error", `Sản phẩm "${product.title}" chỉ còn ${stock} cái trong kho!`);
     return res.redirect(req.get("Referer") || "/");
   }
 

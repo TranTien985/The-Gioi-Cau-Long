@@ -1,3 +1,4 @@
+const Cart = require("../../models/cart.model");
 const Order = require("../../models/orders.model");
 const Product = require("../../models/product.model");
 const Review = require("../../models/reviews.model");
@@ -6,17 +7,6 @@ const SearchHelper = require("../../helpers/search");
 const ordersHelper = require("../../helpers/order");
 const updateStockHelper = require("../../helpers/updateStock");
 const { cancelExpiredOrders } = require("../../helpers/cancelExpiredOrders");
-
-const maskPhone = (phone) => {
-  const digits = String(phone || "").trim();
-  if (digits.length > 6) {
-    return `${digits.slice(0, 3)}${"*".repeat(digits.length - 6)}${digits.slice(-3)}`;
-  }
-  if (digits.length >= 4) {
-    return `${digits.slice(0, 2)}${"*".repeat(digits.length - 2)}`;
-  }
-  return digits ? "*".repeat(digits.length) : "";
-};
 
 const normalizeReviewStatus = (status) => {
   if (["approved", "active"].includes(status)) return "approved";
@@ -93,34 +83,20 @@ module.exports.index = async (req, res) => {
 
   const objectSearch = SearchHelper(req.query);
 
-  // --- LOGIC 1: TÌM KIẾM ĐƠN HÀNG (Nếu có keyword) ---
-  if (req.query.keyword && req.query.keyword.trim()) {
+  // --- LOGIC 1: TÌM KIẾM ĐƠN HÀNG (Chỉ cho phép xem đơn hàng của chính mình) ---
+  if (req.query.keyword && req.query.keyword.trim() && res.locals.user) {
     const trimmedKeyword = req.query.keyword.trim();
     const escaped = trimmedKeyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const findOrder = {
       deleted: false,
+      user_id: res.locals.user.id,
       orderCode: new RegExp(`^${escaped}$`, "i"),
     };
 
-    // Thêm .lean()
     orderResult = await Order.findOne(findOrder).lean();
 
     if (orderResult) {
       orderResult = await ordersHelper(orderResult);
-
-      const isOwner =
-        Boolean(res.locals.user) && orderResult.user_id === res.locals.user.id;
-
-      if (!isOwner) {
-        if (orderResult.shippingAddress) {
-          orderResult.shippingAddress = {
-            ...orderResult.shippingAddress,
-            phone: maskPhone(orderResult.shippingAddress.phone),
-            address: "Thông tin địa chỉ được ẩn để bảo mật",
-          };
-        }
-        orderResult.isMasked = true;
-      }
     }
   }
 
@@ -301,17 +277,131 @@ module.exports.reviewPost = async (req, res) => {
       content,
       images,
       videos,
-      status: "pending",
+      status: "approved",
       createdBy: {
         user_id: user.id,
         user_name: user.fullName,
       }
     });
 
-    req.flash("success", "Đánh giá đã được gửi và đang chờ quản trị viên duyệt.");
+    req.flash("success", "Cảm ơn bạn! Đánh giá của bạn đã được đăng thành công.");
     res.redirect("/tracking-product");
   } catch (error) {
     req.flash("error", "Không thể gửi đánh giá. Vui lòng thử lại.");
     res.redirect(req.get("Referer") || "/tracking-product");
+  }
+};
+
+// [POST] /tracking-product/reorder/:orderId hoặc /tracking-product/reorder/:orderId/:productId
+module.exports.reorder = async (req, res) => {
+  try {
+    const userId = res.locals.user.id;
+    const { orderId, productId } = req.params;
+
+    const order = await Order.findOne({
+      _id: orderId,
+      user_id: userId,
+      deleted: false,
+    }).lean();
+
+    if (!order || !Array.isArray(order.products) || order.products.length === 0) {
+      req.flash("error", "Không tìm thấy đơn hàng để mua lại!");
+      return res.redirect("/tracking-product");
+    }
+
+    const targetItems = productId
+      ? order.products.filter((item) => String(item.product_id) === String(productId))
+      : order.products;
+
+    if (targetItems.length === 0) {
+      req.flash("error", "Không tìm thấy sản phẩm trong đơn hàng!");
+      return res.redirect("/tracking-product");
+    }
+
+    let cartId = req.cookies.cartId;
+    let cart = cartId ? await Cart.findById(cartId) : null;
+    if (!cart) {
+      cart = new Cart({ user_id: userId, products: [] });
+      await cart.save();
+      cartId = cart.id;
+      res.cookie("cartId", cartId, {
+        expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+
+    const addedIds = [];
+    const skippedNames = [];
+    const cappedNames = [];
+
+    for (const item of targetItems) {
+      const qty = Math.max(1, Number(item.quantity) || 1);
+      const product = await Product.findOne({
+        _id: item.product_id,
+        deleted: false,
+      }).select("title stock");
+
+      const currentStock = product ? Number(product.stock) || 0 : 0;
+      if (!product || currentStock <= 0) {
+        skippedNames.push(item.title || "Sản phẩm");
+        continue;
+      }
+
+      const existingItem = cart.products.find(
+        (p) => String(p.product_id) === String(item.product_id)
+      );
+      const existingQty = existingItem ? Number(existingItem.quantity) || 0 : 0;
+      const desiredQty = existingQty + qty;
+      const finalQty = Math.min(currentStock, desiredQty);
+
+      if (finalQty < desiredQty) {
+        cappedNames.push(`${product.title} (còn ${currentStock})`);
+      }
+
+      if (existingItem) {
+        existingItem.quantity = finalQty;
+      } else {
+        cart.products.push({
+          product_id: String(item.product_id),
+          quantity: finalQty,
+        });
+      }
+
+      addedIds.push(String(item.product_id));
+    }
+
+    if (addedIds.length === 0) {
+      req.flash(
+        "error",
+        "Các sản phẩm trong đơn hàng hiện đã hết hàng hoặc ngừng kinh doanh!"
+      );
+      return res.redirect("/tracking-product");
+    }
+
+    await cart.save();
+
+    if (skippedNames.length > 0 || cappedNames.length > 0) {
+      const notes = [];
+      if (skippedNames.length > 0) {
+        notes.push(`hết hàng: ${skippedNames.join(", ")}`);
+      }
+      if (cappedNames.length > 0) {
+        notes.push(`đã điều chỉnh theo tồn kho: ${cappedNames.join(", ")}`);
+      }
+      req.flash(
+        "success",
+        `Đã thêm ${addedIds.length} sản phẩm vào giỏ hàng để mua lại (${notes.join("; ")}).`
+      );
+    } else {
+      req.flash(
+        "success",
+        `Đã thêm ${addedIds.length} sản phẩm vào giỏ hàng để mua lại!`
+      );
+    }
+
+    return res.redirect(`/cart?selected=${encodeURIComponent(addedIds.join(","))}`);
+  } catch (error) {
+    console.error("Lỗi mua lại đơn hàng:", error);
+    req.flash("error", "Không thể mua lại sản phẩm. Vui lòng thử lại!");
+    return res.redirect("/tracking-product");
   }
 };

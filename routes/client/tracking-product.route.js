@@ -26,6 +26,18 @@ router.post(
   controller.cancelOrder
 );
 
+router.post(
+  '/reorder/:orderId',
+  authMiddlewares.requireAuth,
+  controller.reorder
+);
+
+router.post(
+  '/reorder/:orderId/:productId',
+  authMiddlewares.requireAuth,
+  controller.reorder
+);
+
 router.get(
   '/review/:orderId/:productId',
   authMiddlewares.requireAuth,

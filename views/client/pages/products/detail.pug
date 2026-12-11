@@ -39,6 +39,10 @@ block main
               i.fa-solid.fa-star.text-warning.small
               span.text-muted.ms-2.small (#{reviews ? reviews.length : 0} đánh giá)
             span.text-muted.small | Đã bán #{product.quantity_sold || 0}
+            if ((product.stock || 0) > 0)
+              span.text-success.small.ml-2 | Còn #{product.stock} sản phẩm
+            else
+              span.badge.badge-danger.ml-2 Hết hàng
 
           //- BOX GIÁ 
           .price-box
@@ -78,21 +82,23 @@ block main
             //- Input số lượng ẩn 
             input(type="hidden" name="quantity" value="1")
             .row.g-2.mb-3
-              //- Nút MUA NGAY 
-              .col-6
-                button.btn.btn-buy-now.w-100.py-2.text-uppercase.fw-bold(
-                  type="submit" 
-                  name="type" 
-                  value="buy-now"
-                ) Mua Ngay
-                
-                //- Nút THÊM VÀO GIỎ 
-              .col-6
-                button.btn.btn-add-cart.w-100.py-2.text-uppercase.fw-bold(
-                  type="submit" 
-                  name="type" 
-                  value="add-cart"
-                ) Thêm vào giỏ
+              if ((product.stock || 0) > 0)
+                .col-6
+                  button.btn.btn-buy-now.w-100.py-2.text-uppercase.fw-bold(
+                    type="submit"
+                    name="type"
+                    value="buy-now"
+                  ) Mua Ngay
+                .col-6
+                  button.btn.btn-add-cart.w-100.py-2.text-uppercase.fw-bold(
+                    type="submit"
+                    name="type"
+                    value="add-cart"
+                  ) Thêm vào giỏ
+              else
+                .col-12
+                  button.btn.btn-secondary.w-100.py-2.text-uppercase.fw-bold(type="button" disabled)
+                    | Sản phẩm tạm hết hàng
             
             //- Nút Social 
             .row.g-2 

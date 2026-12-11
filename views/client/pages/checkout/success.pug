@@ -88,8 +88,8 @@ block main
                         | SL: #{item.quantity} x #{item.priceNew.toLocaleString('vi-VN')}đ
 
         //- 3. CÁC NÚT BẤM
-        .text-center.mt-4
-          a(href="/products", class="btn btn-success btn-lg px-5 me-2")
+        .d-flex.justify-content-center.flex-wrap.mt-4(style="gap: 12px;")
+          a(href="/products", class="btn btn-success btn-lg px-5")
             | Tiếp tục mua hàng
           a(href="/", class="btn btn-outline-secondary btn-lg px-5")
             | Về trang chủ

@@ -78,15 +78,25 @@ mixin order-item(item, index)
           h6.text-muted Tổng giá trị đơn hàng:
           h4.text-danger.fw-bold #{(item.totalAmount || item.totalPrice || 0).toLocaleString()}đ
 
-          if(item.orderStatus === "Pending" && user && item.user_id == user.id)
-            form.mt-2(
-              action=`/tracking-product/cancel/${item._id}`
-              method="POST"
-              onsubmit="return confirm('Bạn có chắc muốn hủy đơn hàng này?')"
-            )
-              button.btn.btn-sm.btn-outline-danger(type="submit")
-                i.fa-solid.fa-xmark.me-1.mr-1
-                | Hủy đơn hàng
+          if(user && item.user_id == user.id)
+            .mt-2.d-flex.justify-content-md-end.flex-wrap(style="gap: 8px;")
+              if(item.orderStatus === "Pending")
+                form(
+                  action=`/tracking-product/cancel/${item._id}`
+                  method="POST"
+                  onsubmit="return confirm('Bạn có chắc muốn hủy đơn hàng này?')"
+                )
+                  button.btn.btn-sm.btn-outline-danger(type="submit")
+                    i.fa-solid.fa-xmark.mr-1
+                    | Hủy đơn hàng
+              if(item.orderStatus === "Delivered" || item.orderStatus === "Cancelled")
+                form(
+                  action=`/tracking-product/reorder/${item._id}`
+                  method="POST"
+                )
+                  button.btn.btn-sm.btn-warning.font-weight-bold(type="submit")
+                    i.fa-solid.fa-rotate-right.mr-1
+                    | Mua lại đơn hàng
 
       //- Danh sách sản phẩm
       if(item.products && item.products.length > 0)
@@ -102,20 +112,30 @@ mixin order-item(item, index)
                   img.rounded(src="https://dummyimage.com/60x60/dee2e6/6c757d.jpg" style="width: 60px; height: 60px; margin-right: 15px")
                 
                 div
-                  h6.mb-0 #{product.title}
+                  if(product.slug)
+                    a.text-dark(href=`/products/detail/${product.slug}`)
+                      h6.mb-0 #{product.title}
+                  else
+                    h6.mb-0 #{product.title}
                   small.text-muted Số lượng: #{product.quantity} x #{product.priceNew ? product.priceNew.toLocaleString() : 0}đ
               
               div.text-right
                 span.fw-bold.d-block #{product.totalPrice ? product.totalPrice.toLocaleString() : 0}đ
-                if(item.orderStatus == "Delivered" && user && item.user_id == user.id)
-                  if(product.reviewed)
-                    if(product.reviewStatus == "approved")
-                      span.badge.badge-success.mt-2 Đánh giá đã được duyệt
-                    else
-                      span.badge.badge-warning.mt-2 Đánh giá đang chờ duyệt
-                  else
-                    a.btn.btn-sm.btn-outline-primary.mt-2(
-                      href=`/tracking-product/review/${item._id}/${product.product_id}`
-                    ) Đánh giá sản phẩm
+                if(user && item.user_id == user.id)
+                  .mt-2.d-flex.justify-content-end.align-items-center.flex-wrap(style="gap: 6px;")
+                    if(item.orderStatus == "Delivered")
+                      if(product.reviewed)
+                        span.badge.badge-success Đã đánh giá
+                      else
+                        a.btn.btn-sm.btn-outline-primary(
+                          href=`/tracking-product/review/${item._id}/${product.product_id}`
+                        ) Đánh giá
+                    form.d-inline(
+                      action=`/tracking-product/reorder/${item._id}/${product.product_id}`
+                      method="POST"
+                    )
+                      button.btn.btn-sm.btn-outline-dark(type="submit")
+                        i.fa-solid.fa-cart-plus.mr-1
+                        | Mua lại
       else
         .alert.alert-warning.mt-3.mb-0 Chưa có thông tin chi tiết sản phẩm cho đơn hàng này.

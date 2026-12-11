@@ -15,7 +15,7 @@ const reviewsSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    default: "pending" // Chờ quản trị viên duyệt
+    default: "approved" // Hiển thị ngay không cần chờ duyệt
   },
   createdBy: {
     user_id: String,   

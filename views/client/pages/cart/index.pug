@@ -6,11 +6,17 @@ block main
     .row
       if (cartDetail.products.length > 0)
         .col-lg-8
-          .row.cart-header.d-none.d-lg-flex.mb-3
-            .col-lg-5.fw-bold SẢN PHẨM
+          .row.cart-header.d-none.d-lg-flex.mb-3.align-items-center
+            .col-lg-5.fw-bold
+              label.d-inline-flex.align-items-center.mb-0(style="cursor: pointer;")
+                input#select-all-cart.cart-checkbox.mr-2(
+                  type="checkbox"
+                  checked
+                )
+                span SẢN PHẨM
             .col-lg-2.fw-bold GIÁ
             .col-lg-2.fw-bold SỐ LƯỢNG
-            .col-lg-3.fw-bold TẠM TÍNH
+            .col-lg-3.fw-bold.text-right TẠM TÍNH
 
           .cart-item-list
             each item, index in cartDetail.products
@@ -18,6 +24,13 @@ block main
                 //- Col 1: SẢN PHẨM
                 .col-lg-5.col-12
                   .d-flex.align-items-center
+                    input.cart-item-checkbox.cart-checkbox.mr-3(
+                      type="checkbox"
+                      name="selectedItems"
+                      value=item.product_id
+                      data-price=item.totalPrice
+                      checked
+                    )
                     a(
                       href=`/cart/delete/${item.product_id }`
                       class="cart-item-delete-icon"
@@ -25,8 +38,8 @@ block main
                       <i class="fa-solid fa-circle-xmark"></i> 
                     a(href=`/products/detail/${item.productInfo.slug}`)
                       img(src=item.productInfo.thumbnail, alt=item.productInfo.title, width="100px", class="rounded")
-                      .ms-3
-                        a(href=`/products/detail/${item.productInfo.slug}`, class="cart-item-title") #{item.productInfo.title}
+                    .ml-2
+                      a(href=`/products/detail/${item.productInfo.slug}`, class="cart-item-title") #{item.productInfo.title}
                           
                 //- Col 2: GIÁ (sẽ có màu đen)
                 .col-lg-2.col-4
@@ -40,13 +53,20 @@ block main
                     name="quantity"
                     value=item.quantity
                     min="1"
+                    max=(item.productInfo.stock > 0 ? item.productInfo.stock : 1)
                     product-id=item.product_id 
                     style="width: 70px"
                     class="form-control form-control-sm"
                   )
+                  if ((item.productInfo.stock || 0) <= 0)
+                    small.text-danger.d-block.mt-1 Hết hàng
+                  else if (item.quantity > item.productInfo.stock)
+                    small.text-danger.d-block.mt-1 Chỉ còn #{item.productInfo.stock}
+                  else
+                    small.text-muted.d-block.mt-1 Còn #{item.productInfo.stock} sp
                   
                 //- Col 4: TẠM TÍNH (sẽ có màu đen, đậm)
-                .col-lg-3.col-4.text-end
+                .col-lg-3.col-4.text-right
                   span.d-lg-none.fw-bold Tổng: 
                   strong.cart-item-subtotal #{item.totalPrice.toLocaleString('vi-VN')} ₫
 
@@ -64,7 +84,7 @@ block main
             
             div.d-flex.justify-content-between.mb-2
               span Tạm tính
-              strong #{cartDetail.totalPrice.toLocaleString('vi-VN')} ₫
+              strong#cart-subtotal #{cartDetail.totalPrice.toLocaleString('vi-VN')} ₫
               
             div.mb-3
               span Vận chuyển
@@ -75,9 +95,12 @@ block main
             
             div.d-flex.justify-content-between.mb-3
               strong Tổng cộng
-              strong.h5(style="color: #d70018;") #{cartDetail.totalPrice.toLocaleString('vi-VN')} ₫
+              strong#cart-total.h5(style="color: #d70018;") #{cartDetail.totalPrice.toLocaleString('vi-VN')} ₫
               
-            a(href="/checkout", class="btn btn-warning w-100 fw-bold fs-5") TIẾN HÀNH THANH TOÁN
+            a#btn-proceed-checkout(href="/checkout", class="btn btn-warning w-100 fw-bold fs-5")
+              | TIẾN HÀNH THANH TOÁN (
+              span#cart-selected-count #{cartDetail.products.length}
+              | )
 
       else 
         .empty-cart-wrapper
@@ -86,4 +109,4 @@ block main
           p.message Không có sản phẩm nào trong giỏ hàng
           a(href="/", class="btn-black") QUAY LẠI TRANG CHỦ
   
-  script(src="/js/cart.js")
+  script(src="/js/cart.js?v=3")
