@@ -15,13 +15,19 @@ block main
               //- CỘT TRÁI: MÃ QR
               .col-md-6.text-center.border-end.pe-md-4.mb-4.mb-md-0
                 p.text-muted.small.mb-2 Mở ứng dụng ngân hàng bất kỳ (MB, VCB, Techcombank, VPBank, MoMo...) và quét mã bên dưới:
-                .qr-code-box.p-2.border.rounded.bg-white.d-inline-block.shadow-sm
-                  img(
+                .qr-code-box.p-2.border.rounded.bg-white.d-inline-block.shadow-sm.position-relative#qr-wrapper
+                  img#qr-image(
                     src=qrUrl
                     alt="Mã QR VietQR"
                     class="img-fluid rounded"
-                    style="max-width: 280px; width: 100%;"
+                    style="max-width: 280px; width: 100%; transition: filter 0.25s ease;"
                   )
+                  #qr-expired-overlay.position-absolute.top-0.start-0.w-100.h-100.d-none.flex-column.align-items-center.justify-content-center.rounded(
+                    style="background: rgba(15, 23, 42, 0.78); color: #fff; padding: 16px;"
+                  )
+                    i.fa-solid.fa-ban.fa-2x.mb-2.text-danger
+                    strong#qr-overlay-title Mã QR đã hết hạn
+                    small#qr-overlay-sub.mt-1.text-light Vui lòng không chuyển khoản vào mã này.
                 
                 .mt-3
                   span.badge.bg-danger.fs-6
@@ -87,11 +93,47 @@ block main
             .text-center
               p.text-muted.small.mb-3
                 | Hệ thống sẽ tự động xác nhận trong vài giây sau khi nhận được tiền. Bạn không cần thao tác thêm.
-              a.btn.btn-outline-success.btn-lg.px-4.me-2(href=`/checkout/success/${order._id}`)
-                i.fa-solid.fa-receipt.me-2
-                | Xem đơn hàng
-              a.btn.btn-outline-secondary.btn-lg.px-4(href="/tracking-product")
-                | Quản lý đơn hàng
+              .d-flex.flex-wrap.justify-content-center.gap-2
+                button#btn-cancel-vietqr.btn.btn-outline-danger.btn-lg.px-4(
+                  type="button"
+                  data-bs-toggle="modal"
+                  data-bs-target="#cancelVietqrModal"
+                )
+                  i.fa-solid.fa-arrow-left.me-2
+                  | Hủy & quay lại giỏ hàng
+                a.btn.btn-outline-success.btn-lg.px-4(href=`/checkout/success/${order._id}`)
+                  i.fa-solid.fa-receipt.me-2
+                  | Xem đơn hàng
+                a.btn.btn-outline-secondary.btn-lg.px-4(href="/tracking-product")
+                  | Quản lý đơn hàng
+
+  //- Modal xác nhận thoát thanh toán
+  #cancelVietqrModal.modal.fade(tabindex="-1" aria-labelledby="cancelVietqrModalLabel" aria-hidden="true")
+    .modal-dialog.modal-dialog-centered
+      .modal-content
+        .modal-header
+          h5#cancelVietqrModalLabel.modal-title.fw-bold.text-danger
+            i.fa-solid.fa-triangle-exclamation.me-2
+            | Bạn có chắc muốn thoát khỏi thanh toán?
+          button.btn-close(type="button" data-bs-dismiss="modal" aria-label="Đóng")
+        .modal-body
+          p.mb-2
+            | Nếu xác nhận hủy, đơn hàng 
+            strong #{order.orderCode}
+            |  sẽ được hủy và toàn bộ sản phẩm sẽ được 
+            strong khôi phục lại vào giỏ hàng
+            |  để bạn chỉnh sửa hoặc đặt lại.
+          .alert.alert-warning.small.mb-0.py-2
+            i.fa-solid.fa-circle-info.me-1
+            | Lưu ý: Nếu bạn 
+            strong đã chuyển khoản rồi
+            | , vui lòng không bấm hủy mà chờ vài giây để hệ thống tự động xác nhận.
+        .modal-footer
+          button.btn.btn-secondary(type="button" data-bs-dismiss="modal") Ở lại thanh toán
+          form#cancel-vietqr-form(action=`/checkout/vietqr/cancel/${order._id}` method="POST" class="d-inline")
+            button.btn.btn-danger(type="submit")
+              i.fa-solid.fa-cart-shopping.me-1
+              | Đồng ý hủy & về giỏ hàng
 
   script.
     (function () {
@@ -100,26 +142,58 @@ block main
       const countdownEl = document.getElementById("countdown");
       const statusBox = document.getElementById("payment-status-box");
       const statusText = document.getElementById("payment-status-text");
+      const qrImage = document.getElementById("qr-image");
+      const qrOverlay = document.getElementById("qr-expired-overlay");
+      const qrOverlayTitle = document.getElementById("qr-overlay-title");
+      const btnCancel = document.getElementById("btn-cancel-vietqr");
+      const cancelForm = document.getElementById("cancel-vietqr-form");
 
-      // Bộ đếm ngược tính theo thời điểm tạo đơn (F5 không bị reset)
-      const tick = () => {
-        const remain = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
-        const m = String(Math.floor(remain / 60)).padStart(2, "0");
-        const s = String(remain % 60).padStart(2, "0");
-        countdownEl.textContent = remain > 0 ? m + ":" + s : "ĐÃ QUÁ HẠN";
+      let isPaymentPending = true;
+      let pollTimeout = null;
+      let countdownTimer = null;
+      let expiryTriggered = false;
+
+      // Cảnh báo trình duyệt nếu khách bấm Back / đóng tab khi đang chờ chuyển khoản
+      const handleBeforeUnload = (e) => {
+        if (!isPaymentPending) return;
+        e.preventDefault();
+        e.returnValue = "";
       };
-      tick();
-      const countdownTimer = setInterval(tick, 1000);
+      window.addEventListener("beforeunload", handleBeforeUnload);
+
+      if (cancelForm) {
+        cancelForm.addEventListener("submit", () => {
+          isPaymentPending = false;
+        });
+      }
+
+      const lockQrAndStop = (title, message) => {
+        isPaymentPending = false;
+        clearInterval(countdownTimer);
+        if (pollTimeout) clearTimeout(pollTimeout);
+        if (qrImage) qrImage.style.filter = "blur(6px) grayscale(100%)";
+        if (qrOverlay) {
+          qrOverlay.classList.remove("d-none");
+          qrOverlay.classList.add("d-flex");
+        }
+        if (qrOverlayTitle) qrOverlayTitle.textContent = title;
+        if (btnCancel) btnCancel.classList.add("d-none");
+        statusBox.className = "alert alert-danger mt-3 mb-0 py-2 small";
+        statusBox.innerHTML = '<i class="fa-solid fa-circle-xmark me-2"></i>' + message;
+      };
 
       const showPaid = () => {
+        isPaymentPending = false;
         clearInterval(countdownTimer);
+        if (pollTimeout) clearTimeout(pollTimeout);
         statusBox.className = "alert alert-success mt-3 mb-0 py-2 small";
         statusBox.innerHTML = '<i class="fa-solid fa-circle-check me-2"></i><b>Đã nhận được tiền!</b> Đang chuyển trang...';
         setTimeout(() => { window.location.href = "/checkout/success/" + orderId; }, 1500);
       };
 
-      // Hỏi server mỗi 3 giây xem webhook ngân hàng đã xác nhận chưa
+      // Hỏi server mỗi 3 giây xem webhook ngân hàng đã xác nhận hoặc đơn đã hết hạn chưa
       const poll = async () => {
+        if (!isPaymentPending) return;
         try {
           const res = await fetch("/checkout/vietqr/status/" + orderId, {
             headers: { "Accept": "application/json" },
@@ -128,16 +202,40 @@ block main
           if (res.ok) {
             const data = await res.json();
             if (data.paid) return showPaid();
+            if (data.expired || data.paymentStatus === "Expired") {
+              return lockQrAndStop(
+                "Mã QR đã hết hạn",
+                "Đơn hàng đã quá hạn thanh toán và tự động hủy. Tồn kho đã được hoàn lại."
+              );
+            }
             if (data.orderStatus === "Cancelled") {
-              statusBox.className = "alert alert-danger mt-3 mb-0 py-2 small";
-              statusText.textContent = "Đơn hàng đã bị hủy.";
-              return;
+              return lockQrAndStop(
+                "Đơn hàng đã hủy",
+                "Đơn hàng này đã bị hủy. Vui lòng không chuyển khoản vào mã QR này."
+              );
             }
           }
         } catch (e) { /* mất mạng tạm thời -> thử lại */ }
-        // Dừng hỏi sau 30 phút quá hạn để tránh gọi vô hạn
-        if (Date.now() < expiresAt + 30 * 60 * 1000) setTimeout(poll, 3000);
-        else statusText.textContent = "Chưa nhận được tiền. Nếu đã chuyển khoản, vui lòng liên hệ hotline.";
+
+        if (isPaymentPending) {
+          pollTimeout = setTimeout(poll, 3000);
+        }
       };
-      setTimeout(poll, 3000);
+
+      // Bộ đếm ngược tính theo thời điểm tạo đơn (F5 không bị reset)
+      const tick = () => {
+        const remain = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+        const m = String(Math.floor(remain / 60)).padStart(2, "0");
+        const s = String(remain % 60).padStart(2, "0");
+        countdownEl.textContent = remain > 0 ? m + ":" + s : "ĐÃ QUÁ HẠN";
+
+        if (remain === 0 && !expiryTriggered && isPaymentPending) {
+          expiryTriggered = true;
+          // Gọi server ngay lập tức để kích hoạt auto-cancel & ẩn mã QR
+          poll();
+        }
+      };
+      tick();
+      countdownTimer = setInterval(tick, 1000);
+      pollTimeout = setTimeout(poll, 3000);
     })();

@@ -5,6 +5,7 @@ const Review = require("../../models/reviews.model");
 const SearchHelper = require("../../helpers/search");
 const ordersHelper = require("../../helpers/order");
 const updateStockHelper = require("../../helpers/updateStock");
+const { cancelExpiredOrders } = require("../../helpers/cancelExpiredOrders");
 
 const maskPhone = (phone) => {
   const digits = String(phone || "").trim();
@@ -83,6 +84,10 @@ const getReviewContext = async (orderId, productId, userId) => {
 
 // [GET] /tracking-product
 module.exports.index = async (req, res) => {
+  await cancelExpiredOrders().catch((err) =>
+    console.error("Auto-cancel expired orders error:", err)
+  );
+
   let orderResult = null; // Kết quả tìm kiếm đơn hàng cụ thể
   let myOrders = [];      // Danh sách đơn hàng của người dùng
 

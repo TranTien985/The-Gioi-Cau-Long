@@ -6,6 +6,7 @@ const filterOrderStatusHelper = require("../../helpers/filterOrderStatus"); // l
 const paginationHelper = require("../../helpers/pagination"); // phân trang
 const SearchHelper = require("../../helpers/search"); // tìm kiếm
 const updateStockHelper = require("../../helpers/updateStock");
+const { cancelExpiredOrders } = require("../../helpers/cancelExpiredOrders");
 
 const ORDER_TRANSITIONS = {
   Pending: ["Confirmed", "Cancelled"],
@@ -65,6 +66,10 @@ const incrementQuantitySold = async (products = []) => {
 
 // [GET] /admin/orders
 module.exports.index = async (req, res) => {
+  await cancelExpiredOrders().catch((err) =>
+    console.error("Auto-cancel expired orders error:", err)
+  );
+
   const filterOrderStatus = filterOrderStatusHelper(req.query);
   let find = {
     deleted: false,

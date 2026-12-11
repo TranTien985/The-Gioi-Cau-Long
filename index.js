@@ -87,6 +87,18 @@ if (require.main === module) {
   app.listen(port, () => {
     console.log(`Server running on http://localhost:${port}`);
   });
+
+  if (process.env.NODE_ENV !== 'test') {
+    const { cancelExpiredOrders } = require('./helpers/cancelExpiredOrders');
+    const expireCheckTimer = setInterval(() => {
+      cancelExpiredOrders().catch((err) =>
+        console.error('Lỗi tự động hủy đơn quá hạn:', err)
+      );
+    }, 60 * 1000);
+    if (typeof expireCheckTimer.unref === 'function') {
+      expireCheckTimer.unref();
+    }
+  }
 }
 
 module.exports = app;
