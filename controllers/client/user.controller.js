@@ -1,8 +1,10 @@
 const crypto = require("crypto");
-const User = require("../../models/user.model")
-const ForgotPassword = require("../../models/forgot-password.model")
-const Cart = require("../../models/cart.model")
-const md5 = require("md5")
+const mongoose = require("mongoose");
+const User = require("../../models/user.model");
+const ForgotPassword = require("../../models/forgot-password.model");
+const Cart = require("../../models/cart.model");
+const Product = require("../../models/product.model");
+const md5 = require("md5");
 
 const generateHelper = require("../../helpers/generate")
 const sendMailHelper = require("../../helpers/sendMail")
@@ -14,12 +16,87 @@ function resolveGoogleCallbackUrl(req) {
 }
 
 async function syncCartForUser(req, res, user) {
-  const cart = await Cart.findOne({ user_id: user.id });
-  if (cart) {
-    res.cookie("cartId", cart.id);
-  } else if (req.cookies.cartId) {
+  const expiresCookies = 30 * 24 * 60 * 60 * 1000;
+  const userCart = await Cart.findOne({ user_id: user.id });
+  const guestCartId = req.cookies.cartId;
+
+  if (userCart) {
+    // Gộp sản phẩm từ giỏ tạm (guest cart) vào giỏ hàng sẵn có của tài khoản
+    if (
+      guestCartId &&
+      mongoose.Types.ObjectId.isValid(guestCartId) &&
+      String(guestCartId) !== String(userCart._id)
+    ) {
+      const guestCart = await Cart.findById(guestCartId);
+      if (guestCart && !guestCart.user_id) {
+        if (Array.isArray(guestCart.products) && guestCart.products.length > 0) {
+          const validProductIds = guestCart.products
+            .map((item) => item.product_id)
+            .filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+          const activeProducts =
+            validProductIds.length > 0
+              ? await Product.find({
+                  _id: { $in: validProductIds },
+                  deleted: false,
+                  availabilityStatus: "In Stock",
+                })
+                  .select("_id stock")
+                  .lean()
+              : [];
+
+          const stockMap = new Map(
+            activeProducts.map((p) => [String(p._id), Number(p.stock) || 0])
+          );
+
+          let hasChanges = false;
+          for (const guestItem of guestCart.products) {
+            const productId = String(guestItem.product_id);
+            const guestQty = Math.max(1, Number(guestItem.quantity) || 1);
+            const stock = stockMap.get(productId) || 0;
+            if (stock <= 0) continue;
+
+            const existingItem = userCart.products.find(
+              (item) => String(item.product_id) === productId
+            );
+
+            if (existingItem) {
+              const mergedQty = Math.min(
+                stock,
+                (Number(existingItem.quantity) || 0) + guestQty
+              );
+              if (mergedQty !== existingItem.quantity) {
+                existingItem.quantity = mergedQty;
+                hasChanges = true;
+              }
+            } else {
+              userCart.products.push({
+                product_id: productId,
+                quantity: Math.min(stock, guestQty),
+              });
+              hasChanges = true;
+            }
+          }
+
+          if (hasChanges) {
+            await userCart.save();
+          }
+        }
+
+        // Xóa giỏ tạm sau khi đã gộp xong để tránh rác DB
+        await Cart.deleteOne({ _id: guestCart._id });
+      }
+    }
+
+    res.cookie("cartId", userCart.id, {
+      expires: new Date(Date.now() + expiresCookies),
+    });
+  } else if (guestCartId && mongoose.Types.ObjectId.isValid(guestCartId)) {
     await Cart.updateOne(
-      { _id: req.cookies.cartId },
+      {
+        _id: guestCartId,
+        $or: [{ user_id: { $exists: false } }, { user_id: "" }, { user_id: null }],
+      },
       { user_id: user.id }
     );
   }

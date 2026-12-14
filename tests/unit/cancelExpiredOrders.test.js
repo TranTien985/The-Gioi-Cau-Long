@@ -74,6 +74,14 @@ describe("cancelExpiredOrders helper", () => {
       { $inc: { stock: 2 } }
     );
     expect(Product.updateOne).toHaveBeenCalledWith(
+      {
+        _id: "prod-1",
+        stock: { $gt: 0 },
+        availabilityStatus: { $in: ["Out of Stock", "Low Stock"] },
+      },
+      { $set: { availabilityStatus: "In Stock" } }
+    );
+    expect(Product.updateOne).toHaveBeenCalledWith(
       { _id: "prod-2" },
       { $inc: { stock: 1 } }
     );

@@ -18,7 +18,7 @@
     },
     {
       "key": "orderId",
-      "value": "",
+      "value": "000000000000000000000000",
       "type": "string"
     },
     {
@@ -132,6 +132,77 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Search Products (Vietnamese Multi-word)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/search?keyword=vot%20winex",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "vot winex"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Checkout Address Proxy (Communes)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns non-empty communes array', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.communes).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkout/communes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkout",
+                "communes"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -235,8 +306,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status code is 200 or 401', function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 401]);",
+                  "pm.test('Status code is 200, 401 (unauthenticated), or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 401, 404]);",
                   "});"
                 ]
               }

@@ -8,7 +8,7 @@ module.exports.settingGeneral = async (req, res, next) => {
     const settingGeneral = await cache.remember("layout:settingGeneral", SETTING_TTL_MS, () =>
       SettingGeneral.findOne({}).lean()
     );
-    res.locals.settingGeneral = settingGeneral;
+    res.locals.settingGeneral = settingGeneral || {};
     next();
   } catch (err) {
     next(err);
